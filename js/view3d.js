@@ -510,14 +510,18 @@ function standPoint(shape) {
 }
 window.open3D = open3D; window.close3D = close3D; window.photo3D = photo3D; window.level3D = () => ctx && ctx.level;
 export async function open3D(host, room, prices, opts, onPick) {
+  // тот же вид комнаты (день/ночь, полотно, модель светильника) — камера остаётся, где была
+  const prev = ctx && ctx.cam && ctx.controls ? { id: ctx.roomId, inside: ctx.inside, pos: ctx.cam.position.toArray(), target: ctx.controls.target.toArray() } : null;
   close3D();
-  const my = {}; ctx = my;
+  const my = { roomId: room.id, inside: !!opts.inside }; ctx = my;
   const level = opts.level && opts.level !== 'auto' ? opts.level : autoLevel(opts.autoHint), L = LEVELS[level] || LEVELS.good;
   Q.tex = L.tex; Q.models = L.models;
   const W = host.clientWidth || 360, Hh = host.clientHeight || 360, dpr = Math.min(L.dpr, devicePixelRatio || 1);
   const renderer = new THREE.WebGLRenderer({ antialias: !L.msaa, powerPreference: 'high-performance', preserveDrawingBuffer: !!opts.still }); renderer.setPixelRatio(dpr); renderer.setSize(W, Hh);
   renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = opts.night ? 1.05 : 1.2;
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true;
+  // закрыть можно в любой момент, даже пока догружаются текстуры: иначе каждое переключение оставляет живой WebGL
+  my.stop = () => { my.alive = false; my.ro && my.ro.disconnect(); my.controls && my.controls.dispose(); my.comp && my.comp.dispose(); my.envRT && my.envRT.dispose(); my.scene && my.scene.traverse(o => { if (o.geometry && o.geometry !== UNIT_BALL && o.geometry !== UNIT_ROD) o.geometry.dispose(); }); renderer.dispose(); renderer.forceContextLoss(); };
   host.innerHTML = ''; host.appendChild(renderer.domElement); renderer.domElement.style.touchAction = 'none'; renderer.domElement.style.display = 'block';
   const pmrem = new THREE.PMREMGenerator(renderer), envRT = pmrem.fromScene(new RoomEnvironment(), 0.04); opts.pmrem = envRT.texture; pmrem.dispose();
   const ps = renderer.getDrawingBufferSize(new THREE.Vector2()); opts.rw = Math.min(ps.x, 1280); opts.rh = Math.min(ps.y, 1280); opts.shadows = L.shadows;
@@ -537,6 +541,7 @@ export async function open3D(host, room, prices, opts, onPick) {
     const r = Math.max(bw, bd);
     cam.position.set(cx + r * 0.2, H + r * 1.1, cz + r * 1.3); controls.target.set(cx, H * 0.55, cz); controls.maxPolarAngle = Math.PI * 0.62;
   }
+  if (!opts.cam && prev && prev.id === room.id && prev.inside === !!opts.inside) { cam.position.fromArray(prev.pos); controls.target.fromArray(prev.target); }
   if (opts.cam) { cam.position.fromArray(opts.cam.pos); controls.target.fromArray(opts.cam.target); if (opts.inside) { controls.minDistance = 0.01; controls.maxDistance = 20; } }
   controls.update();
   // постобработка
@@ -571,8 +576,7 @@ export async function open3D(host, room, prices, opts, onPick) {
     ray.setFromCamera(new THREE.Vector2((ev.clientX - r.left) / r.width * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1), cam);
     const hit = ray.intersectObjects(picks, true)[0]; let o = hit && hit.object; while (o && !o.userData.id) o = o.parent; onPick && onPick(o ? o.userData.id : null);
   });
-  const ro = new ResizeObserver(() => { const w = host.clientWidth, h = host.clientHeight; if (!w || !h || my.paused || !my.alive) return; renderer.setSize(w, h); comp && comp.setSize(w, h); cam.aspect = w / h; cam.updateProjectionMatrix(); full(); }); ro.observe(host);
-  my.stop = () => { my.alive = false; ro.disconnect(); controls.dispose(); comp && comp.dispose(); envRT.dispose(); scene.traverse(o => { if (o.geometry && o.geometry !== UNIT_BALL && o.geometry !== UNIT_ROD) o.geometry.dispose(); }); renderer.dispose(); renderer.forceContextLoss(); };
+  const ro = new ResizeObserver(() => { const w = host.clientWidth, h = host.clientHeight; if (!w || !h || my.paused || !my.alive) return; renderer.setSize(w, h); comp && comp.setSize(w, h); cam.aspect = w / h; cam.updateProjectionMatrix(); full(); }); ro.observe(host); my.ro = ro;
   my.ready = true; if (opts.onReady) opts.onReady({ level });
   return my;
 }
