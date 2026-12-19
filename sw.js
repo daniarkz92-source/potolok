@@ -1,5 +1,5 @@
-const C='potolok-v4';
-const F=['./','index.html','manifest.webmanifest','icon-180.png','icon-192.png','icon-512.png','css/app.css?v=4','js/icons.js?v=4','js/core.js?v=4','js/plan.js?v=4','js/app.js?v=4','js/license.js?v=4','js/view3d.js?v=4','js/vendor/three.module.js','js/vendor/OrbitControls.js','js/vendor/Reflector.js','img/ex_vent.jpg','img/ex_bh10.jpg','img/ex_track_cups.jpg','img/ex_track_cups2.jpg','img/ex_track_surface.jpg'];
+const C='potolok-v10';
+const F=['./','index.html','manifest.webmanifest','icon-180.png','icon-192.png','icon-512.png','css/app.css?v=10','js/icons.js?v=10','js/core.js?v=10','js/shops.js?v=10','js/plan.js?v=10','js/apartment.js?v=10','js/pdf.js?v=10','js/app.js?v=10','js/i18n.js?v=10','js/examples.js?v=10','js/license.js?v=10','js/security.js?v=10','js/view3d.js?v=10','js/vendor/three.module.js','js/vendor/OrbitControls.js','js/vendor/Reflector.js','img/ex_vent.jpg','img/ex_bh10.jpg','img/ex_track_cups.jpg','img/ex_track_cups2.jpg','img/ex_track_surface.jpg'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(C).then(c=>c.addAll(F)).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==C).map(x=>caches.delete(x)))).then(()=>self.clients.claim()))});
 self.addEventListener('fetch',e=>{if(e.request.method!=='GET')return;const u=new URL(e.request.url);

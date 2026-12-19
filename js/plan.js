@@ -160,19 +160,19 @@ function openPlan(eid, rid) {
     lightType: null, trackType: null, lampType: null, curtainType: null, history: [], view: { k: 1, dx: 0, dy: 0 }, frozen: null, hint: '',
     room0: room,
   };
-  const lampDef = S.prices.find(p => p.look === 'CUP'); PE.lampType = lampDef ? lampDef.id : null;
+  const lampDef = PXC().find(p => p.look === 'CUP'); PE.lampType = lampDef ? lampDef.id : null;
   push({ t: 'plan', eid, rid });
 }
 const peRoom = () => { const e = est(PE.eid); return e && e.rooms.find(r => r.id === PE.rid); };
-const peDefProfile = () => (peRoom()?.profileId) ?? S.prices.find(p => p.category === 'PROFILE')?.id ?? null;
+const peDefProfile = () => (peRoom()?.profileId) ?? PXC().find(p => p.category === 'PROFILE')?.id ?? null;
 const fixN = (n, a, d = null) => Array.from({ length: n }, (_, i) => a[i] ?? d);
 function peSave() {
   const p = PE.pts; if (p.length < 3) return;
   const e = est(PE.eid), r = peRoom(); if (!r) return;
-  const corner = S.prices.find(x => x.id === 'e_corner'); if (corner) r.quantities[corner.id] = Math.max(0, p.length - 4);
+  const corner = PXC().find(x => x.id === 'e_corner'); if (corner) r.quantities[corner.id] = Math.max(0, p.length - 4);
   const [np, nl, nk] = Tracks.normalizeScene(p, PE.lt, PE.tr);
   Object.assign(r, { useShape: true, shape: np, wallProfiles: fixN(p.length, PE.wp, peDefProfile()), wallCurtains: fixN(p.length, PE.wc), tracks: nk, wallLens: fixN(p.length, PE.wl) });
-  withLights(r, nl, S.prices); touchEst(e);
+  withLights(r, nl, PXC()); touchEst(e);
 }
 const peSnap = () => JSON.parse(JSON.stringify({ pts: PE.pts, wp: PE.wp, wc: PE.wc, lt: PE.lt, tr: PE.tr, wl: PE.wl }));
 function peSet(o, record = true) {
@@ -198,17 +198,17 @@ function peAligned() {
   typed.forEach((v, i) => { if (v != null) { sc = Tracks.setWallKeep(sc[0], sc[1], sc[2], i, v, done); done[i] = v; } });
   return sc;
 }
-function peCloseLights(np) { const r = peRoom(); return (!PE.lt.length && !r.useShape) ? Lights.fromQuantities({ ...r, useShape: true, shape: np, lights: [] }, S.prices) : Lights.relayoutAll({ useShape: true, shape: np, lights: PE.lt }, S.prices); }
+function peCloseLights(np) { const r = peRoom(); return (!PE.lt.length && !r.useShape) ? Lights.fromQuantities({ ...r, useShape: true, shape: np, lights: [] }, PXC()) : Lights.relayoutAll({ useShape: true, shape: np, lights: PE.lt }, PXC()); }
 function peSelDims() {
   const k = PE.selLight, pts = PE.pts;
   if (k >= 0 && k < PE.lt.length) {
-    const l = PE.lt[k], look = S.prices.find(p => p.id === l.id)?.look;
+    const l = PE.lt[k], look = PXC().find(p => p.id === l.id)?.look;
     const raw = look === 'CHANDELIER' ? Lights.cornerDims(pts, l) : (look !== 'VENT' && PE.allRulers) ? Lights.crossDims(pts, PE.lt.filter((_, i) => i !== k), l) : Lights.rulers(pts, l).map(r => [P(l.x, l.y), r[1]]);
     const c = (look === 'CHANDELIER' || look === 'VENT') ? DimBig : DimSpot;
     return raw.map(([a, b]) => ({ a, b, color: c, edit: Math.abs(a.x - l.x) < 1e-9 && Math.abs(a.y - l.y) < 1e-9 }));
   }
   const j = PE.selTrack;
-  if (j >= 0 && j < PE.tr.length && !Tracks.isCurtainT(PE.tr[j], S.prices)) return Tracks.wallDims(pts, PE.tr[j]).map(([a, b]) => ({ a, b, color: DimTrack, edit: true }));
+  if (j >= 0 && j < PE.tr.length && !Tracks.isCurtainT(PE.tr[j], PXC())) return Tracks.wallDims(pts, PE.tr[j]).map(([a, b]) => ({ a, b, color: DimTrack, edit: true }));
   return [];
 }
 function peApplyDim(sd, v) {
@@ -217,10 +217,10 @@ function peApplyDim(sd, v) {
   if (k >= 0 && k < PE.lt.length) { const q = P(Geo.round(PE.lt[k].x + ux * mv, 0.001), Geo.round(PE.lt[k].y + uy * mv, 0.001)); if (Lights.inside(PE.pts, q)) { const lt = PE.lt.slice(); lt[k] = { ...lt[k], ...q }; peSet({ lt }); } return; }
   const j = PE.selTrack; if (j >= 0) { const moved = Tracks.shift(PE.tr[j], ux * mv, uy * mv); if (Tracks.fitsT(PE.pts, moved)) { const tr = PE.tr.slice(); tr[j] = moved; peSet({ tr }); } }
 }
-const placeable = () => S.prices.filter(Lights.placeable);
-const trackItems = () => S.prices.filter(p => Tracks.isTrack(p) && !p.offPlan);
-const lampItems = () => S.prices.filter(p => Tracks.isLamp(p) && !p.offPlan);
-const curtainItems = () => S.prices.filter(p => p.category === 'CURTAIN' && !p.offPlan);
+const placeable = () => PXC().filter(Lights.placeable);
+const trackItems = () => PXC().filter(p => Tracks.isTrack(p) && !p.offPlan);
+const lampItems = () => PXC().filter(p => Tracks.isLamp(p) && !p.offPlan);
+const curtainItems = () => PXC().filter(p => p.category === 'CURTAIN' && !p.offPlan);
 const curType = m => m === 1 ? PE.lightType : m === 3 ? PE.curtainType : PE.trackType;
 function ensureType(m) {
   const cur = curType(m); if (cur) return cur;
@@ -260,25 +260,25 @@ function drawPlan(cv) {
   if (pts.length < 3) return;
   const t = peTf(cv);
   drawGrid(g, t, w, h);
-  const ws = wallStylesOf(pts, PE.wp, PE.wc, PE.wl, S.prices, peDefProfile());
+  const ws = wallStylesOf(pts, PE.wp, PE.wc, PE.wl, PXC(), peDefProfile());
   if (PE.selWall >= 0 && PE.selWall < pts.length && !PE.frozen) line(g, t.px(pts[PE.selWall]), t.px(pts[(PE.selWall + 1) % pts.length]), '#ffc94d', 12, 'round');
   drawShape(g, pts, t, true, 2.5, ws);
   drawLabels(g, pts, t, true, PE.selWall, ws, PE.wl);
-  drawTracks(g, PE.tr, S.prices, t, 1, PE.selTrack);
+  drawTracks(g, PE.tr, PXC(), t, 1, PE.selTrack);
   if (PE.preview) {
-    const pv = PE.preview, trk = PE.mode === 3 ? Tracks.make(PE.curtainType || '', pv, false, null, S.prices) : Tracks.make(PE.trackType || '', pv, pv.length > 2, PE.lampType, S.prices);
-    drawTracks(g, [trk], S.prices, t, 1, 0);
+    const pv = PE.preview, trk = PE.mode === 3 ? Tracks.make(PE.curtainType || '', pv, false, null, PXC()) : Tracks.make(PE.trackType || '', pv, pv.length > 2, PE.lampType, PXC());
+    drawTracks(g, [trk], PXC(), t, 1, 0);
     const o = t.px(pv[pv.length - 1]); g.font = '700 13px Manrope,system-ui'; g.fillStyle = '#8a6a3a'; g.textAlign = 'left'; g.fillText(num(Geo.round(Trk.length(trk))) + ' м', o.x + 8, o.y - 10);
   }
-  drawMarks(g, PE.lt, S.prices, t, 7);
-  const looks = Object.fromEntries(S.prices.map(p => [p.id, p.look])), big = l => looks[l.id] === 'CHANDELIER' || looks[l.id] === 'VENT';
+  drawMarks(g, PE.lt, PXC(), t, 7);
+  const looks = Object.fromEntries(PXC().map(p => [p.id, p.look])), big = l => looks[l.id] === 'CHANDELIER' || looks[l.id] === 'VENT';
   const sLight = PE.selLight >= 0 && PE.selLight < PE.lt.length ? PE.selLight : null;
-  const sTrack = PE.selTrack >= 0 && PE.selTrack < PE.tr.length && !Tracks.isCurtainT(PE.tr[PE.selTrack], S.prices) ? PE.selTrack : null;
+  const sTrack = PE.selTrack >= 0 && PE.selTrack < PE.tr.length && !Tracks.isCurtainT(PE.tr[PE.selTrack], PXC()) ? PE.selTrack : null;
   const dim = sLight != null || sTrack != null;
   if (PE.allRulers && !dim) {
     Lights.dimensionChains(pts, PE.lt.filter(l => !big(l))).forEach(([a, b]) => dimLine(g, t, a, b, DimSpot, true));
     PE.lt.filter(big).forEach(l => (looks[l.id] === 'CHANDELIER' ? Lights.cornerDims(pts, l) : Lights.rulers(pts, l).map(r => [l, r[1]])).forEach(([a, b]) => dimLine(g, t, a, b, DimBig, true)));
-    PE.tr.filter(k => !Tracks.isCurtainT(k, S.prices)).forEach(k => Tracks.wallDims(pts, k).forEach(([a, b]) => dimLine(g, t, a, b, DimTrack, true)));
+    PE.tr.filter(k => !Tracks.isCurtainT(k, PXC())).forEach(k => Tracks.wallDims(pts, k).forEach(([a, b]) => dimLine(g, t, a, b, DimTrack, true)));
   }
   if (sLight != null) circle(g, t.px(PE.lt[sLight]), 11, null, '#e0a100', 2);
   if (dim) peSelDims().forEach(sd => { const c = dimLine(g, t, sd.a, sd.b, sd.color, true); if (c && sd.edit) PE.dimHits.push({ c, sd }); });
@@ -290,7 +290,7 @@ function peOverlay() {
   const pts = PE.pts, m = PE.mode;
   let html = '';
   if (!PE.drawing && m >= 1 && m <= 3) {
-    const id = curType(m), it = S.prices.find(p => p.id === id);
+    const id = curType(m), it = PXC().find(p => p.id === id);
     html += `<div class="placing"><span>${m === 1 ? 'Ставлю' : 'Рисую'}: <b>${esc(it ? shortName(it.name) : 'выберите вид ▾')}</b></span><button data-pa="modeOff" aria-label="Выключить режим">✕</button></div>`;
   }
   if (!PE.drawing && pts.length >= 3 && PE.newCorner < 0) html += `<div class="stat">S (площадь) = ${num(Geo.round(Geo.area(pts)))} м²<br>P (периметр) = ${num(Geo.round(Geo.lens(pts, PE.wl).reduce((a, b) => a + b, 0)))} м</div>`;
@@ -311,34 +311,34 @@ function peControls() {
   let bar = '';
   const sw = PE.selWall;
   if (sw >= 0 && sw < pts.length) {
-    const len = PE.wl[sw] ?? Geo.wall(pts, sw), cur = PE.wp[sw] ?? peDefProfile(), prof = S.prices.find(p => p.id === cur), cu = PE.wc[sw], cuItem = cu && S.prices.find(p => p.id === cu.id);
+    const len = PE.wl[sw] ?? Geo.wall(pts, sw), cur = PE.wp[sw] ?? peDefProfile(), prof = PXC().find(p => p.id === cur), cu = PE.wc[sw], cuItem = cu && PXC().find(p => p.id === cu.id);
     bar = `<div class="pbar wallbar"><div class="row" style="gap:4px;flex-wrap:nowrap"><div class="col" style="flex:none"><span class="sm">Стена</span><b class="nw">${Geo.wallName(pts, sw)}</b></div>
       <button class="qb" data-pa="wallMinus" aria-label="Короче">−</button><input class="in lenin" id="wallLen" inputmode="decimal" value="${numTxt(Geo.round(len))}"><button class="qb" data-pa="wallPlus" aria-label="Длиннее">+</button>
       <span class="f1"></span><button class="chip on nw" data-pa="addCorner" style="flex:none">+ Угол</button><button class="ib" data-pa="closeBar" aria-label="Закрыть">✕</button></div>
-      <div class="row" style="gap:6px;flex-wrap:wrap"><label class="selwrap"><span class="dot" style="background:${styleOf(S.prices, cur).color}"></span><select id="wallProf">${S.prices.filter(p => p.category === 'PROFILE').map(p => `<option value="${esc(p.id)}" ${p.id === cur ? 'selected' : ''}>${esc(shortName(p.name))}</option>`).join('')}</select></label>
+      <div class="row" style="gap:6px;flex-wrap:wrap"><label class="selwrap"><span class="dot" style="background:${styleOf(PXC(), cur).color}"></span><select id="wallProf">${PXC().filter(p => p.category === 'PROFILE').map(p => `<option value="${esc(p.id)}" ${p.id === cur ? 'selected' : ''}>${esc(shortName(p.name))}</option>`).join('')}${SHOP_OPT()}</select></label>
       <button class="chip" data-pa="wallCurtain">${cuItem ? 'Подшторник: ' + esc(shortName(cuItem.name)) : '+ подшторник'}</button></div></div>`;
   } else if (PE.selLight >= 0 && PE.selLight < PE.lt.length) {
     const l = PE.lt[PE.selLight], dims = peSelDims();
-    bar = `<div class="pbar"><div class="row" style="gap:6px"><label class="selwrap f1"><select id="lightSelType">${placeable().map(p => `<option value="${esc(p.id)}" ${p.id === l.id ? 'selected' : ''}>${esc(shortName(p.name))}</option>`).join('')}</select></label>
+    bar = `<div class="pbar"><div class="row" style="gap:6px"><label class="selwrap f1"><select id="lightSelType">${placeable().map(p => `<option value="${esc(p.id)}" ${p.id === l.id ? 'selected' : ''}>${esc(shortName(p.name))}</option>`).join('')}${SHOP_OPT()}</select></label>
       <button class="ib red" data-pa="delLight" aria-label="Удалить софит">${I.del}</button><button class="ib" data-pa="closeBar" aria-label="Закрыть">✕</button></div>
       ${dims.filter(d => d.edit).length ? `<div class="row" style="gap:6px;flex-wrap:wrap"><span class="sm">до стен, см:</span>${dims.map((d, i) => d.edit ? `<button class="chip" data-dim="${i}" style="color:${d.color}">${Math.round(hyp(d.b.x - d.a.x, d.b.y - d.a.y) * 100)}</button>` : '').join('')}</div>` : ''}</div>`;
   } else if (PE.selTrack >= 0 && PE.selTrack < PE.tr.length) {
-    const k = PE.tr[PE.selTrack], it = S.prices.find(p => p.id === k.trackId), lamp = S.prices.find(p => p.id === k.lampId), len = Geo.round(Trk.length(k));
+    const k = PE.tr[PE.selTrack], it = PXC().find(p => p.id === k.trackId), lamp = PXC().find(p => p.id === k.lampId), len = Geo.round(Trk.length(k));
     bar = `<div class="pbar"><div class="row" style="gap:6px"><span class="f1 sm b">${esc(it ? shortName(it.name) : 'Трек')}</span><button class="ib red" data-pa="delTrack" aria-label="Удалить">${I.del}</button><button class="ib" data-pa="closeBar" aria-label="Закрыть">✕</button></div>
       <div class="row" style="gap:6px"><button class="qb" data-pa="trMinus" aria-label="Короче">−</button><input class="in lenin" id="trackLen" inputmode="decimal" value="${numTxt(len)}"><button class="qb" data-pa="trPlus" aria-label="Длиннее">+</button><span class="sm">м</span>
       ${lamp ? `<span class="f1"></span><span class="sm">${esc(shortName(lamp.name))}</span><button class="qb" data-pa="lampMinus">−</button><b>${k.lamps}</b><button class="qb" data-pa="lampPlus">+</button>` : ''}</div></div>`;
   }
-  const nT = PE.tr.filter(t => !Tracks.isCurtainT(t, S.prices)).length, nC = fixN(pts.length, PE.wc).filter(Boolean).length + PE.tr.filter(t => Tracks.isCurtainT(t, S.prices)).length;
+  const nT = PE.tr.filter(t => !Tracks.isCurtainT(t, PXC())).length, nC = fixN(pts.length, PE.wc).filter(Boolean).length + PE.tr.filter(t => Tracks.isCurtainT(t, PXC())).length;
   const chip = (m, t) => `<button class="chip mode ${PE.mode === m ? 'amber' : ''}" data-mode="${m}">${t}</button>`;
   let panel = '';
-  const opt = (list, sel, none) => (none ? `<option value="">${none}</option>` : '') + list.map(p => `<option value="${esc(p.id)}" ${p.id === sel ? 'selected' : ''}>${esc(shortName(p.name))}</option>`).join('');
+  const opt = (list, sel, none) => (none ? `<option value="">${none}</option>` : '') + list.map(p => `<option value="${esc(p.id)}" ${p.id === sel ? 'selected' : ''}>${p.shop ? '🟠 ' : ''}${esc(shortName(p.name))}</option>`).join('') + SHOP_OPT();
   if (PE.mode === 1) {
     const n = PE.lightType ? PE.lt.filter(l => l.id === PE.lightType).length : 0;
     panel = `<div class="row" style="gap:6px"><label class="selwrap f1"><select id="lightPick">${opt(placeable(), PE.lightType, 'Не выбрано — выберите вид')}</select></label>
       ${PE.lightType ? `<button class="qb" data-pa="cntMinus">−</button><b style="min-width:24px;text-align:center">${n}</b><button class="qb" data-pa="cntPlus">+</button>` : ''}</div>
       <p class="sm" style="margin:0">Выберите вид и нажимайте по чертежу — софит встанет туда. Нажмите на софит, чтобы выбрать: его можно двигать пальцем, вписать размер или удалить. Кнопки − / + расставляют выбранный вид ровно по комнате.</p>`;
   } else if (PE.mode === 2) {
-    const tt = S.prices.find(p => p.id === PE.trackType), needLamp = tt && tt.look !== 'LIGHT_LINE';
+    const tt = PXC().find(p => p.id === PE.trackType), needLamp = tt && tt.look !== 'LIGHT_LINE';
     panel = `<label class="selwrap"><select id="trackPick">${opt(trackItems(), PE.trackType, 'Не выбрано — выберите трек или линию')}</select></label>
       ${needLamp ? `<label class="selwrap"><select id="lampPick">${opt(lampItems(), PE.lampType, 'Без светильников')}</select></label>` : ''}
       <div class="row" style="gap:6px;flex-wrap:wrap"><button class="chip" data-pa="quickRect">Прямоугольник по центру</button><button class="chip" data-pa="quickL">Г-образный</button><button class="chip" data-pa="quickU">П-образный</button></div>
@@ -349,7 +349,7 @@ function peControls() {
       <p class="sm" style="margin:0">Проведите пальцем вдоль окна — подшторник нарисуется. Или нажмите на стену и выберите «+ подшторник» на всю стену.</p>`;
   } else {
     panel = `<p class="sm" style="margin:0">Нажмите на стену — впишите точную длину, поставьте угол, профиль или подшторник. Углы двигаются пальцем. Двумя пальцами — увеличить и сдвинуть чертёж.</p>
-      <div class="row" style="gap:6px;flex-wrap:wrap"><span class="sm">Профиль на все стены:</span>${S.prices.filter(p => p.category === 'PROFILE').map(p => `<button class="chip" data-allprof="${esc(p.id)}"><span class="dot" style="background:${styleOf(S.prices, p.id).color};width:12px;height:12px;display:inline-block;border-radius:50%;margin-right:4px"></span>${esc(shortName(p.name))}</button>`).join('')}</div>`;
+      <div class="row" style="gap:6px;flex-wrap:wrap"><span class="sm">Профиль на все стены:</span>${PXC().filter(p => p.category === 'PROFILE').map(p => `<button class="chip" data-allprof="${esc(p.id)}"><span class="dot" style="background:${styleOf(PXC(), p.id).color};width:12px;height:12px;display:inline-block;border-radius:50%;margin-right:4px"></span>${esc(shortName(p.name))}</button>`).join('')}</div>`;
   }
   c.innerHTML = bar + `<button class="chip ${PE.allRulers ? 'on' : ''}" data-pa="allRulers" style="align-self:flex-start">${PE.allRulers ? '✓ ' : ''}Показать все размеры</button>
     <div class="chips">${chip(0, 'Стены')}${chip(1, `Софиты (${PE.lt.length})`)}${chip(2, `Треки и линии (${nT})`)}${chip(3, `Подшторник (${nC})`)}</div>
@@ -372,20 +372,20 @@ function planAction(a, el) {
   if (a === 'wallCurtain') return curtainSheet(PE.selWall);
   if (a === 'delLight') { const k = PE.selLight; PE.selLight = -1; return peSet({ lt: PE.lt.filter((_, i) => i !== k) }); }
   if (a === 'delTrack') { const k = PE.selTrack; PE.selTrack = -1; return peSet({ tr: PE.tr.filter((_, i) => i !== k) }); }
-  if (a === 'trMinus' || a === 'trPlus') { const j = PE.selTrack, len = Geo.round(Trk.length(PE.tr[j])), v = Geo.round(len + (a === 'trPlus' ? 0.01 : -0.01)); if (v < 0.2) return; const tr = PE.tr.slice(); tr[j] = Tracks.resize(tr[j], v, S.prices, pts); return peSet({ tr }); }
+  if (a === 'trMinus' || a === 'trPlus') { const j = PE.selTrack, len = Geo.round(Trk.length(PE.tr[j])), v = Geo.round(len + (a === 'trPlus' ? 0.01 : -0.01)); if (v < 0.2) return; const tr = PE.tr.slice(); tr[j] = Tracks.resize(tr[j], v, PXC(), pts); return peSet({ tr }); }
   if (a === 'lampMinus' || a === 'lampPlus') { const j = PE.selTrack, tr = PE.tr.slice(); tr[j] = { ...tr[j], lamps: Math.max(0, tr[j].lamps + (a === 'lampPlus' ? 1 : -1)) }; return peSet({ tr }); }
   if (a === 'cntMinus' || a === 'cntPlus') {
     const id = PE.lightType, n = PE.lt.filter(l => l.id === id).length + (a === 'cntPlus' ? 1 : -1); if (n < 0) return;
-    const it = S.prices.find(p => p.id === id), room = { shape: pts, lights: PE.lt };
+    const it = PXC().find(p => p.id === id), room = { shape: pts, lights: PE.lt };
     PE.selLight = -1; return peSet({ lt: it && it.look === 'BH10' ? Lights.relayoutPairs(room, id, n) : Lights.relayout(room, id, n) });
   }
   if (a === 'quickRect' || a === 'quickL' || a === 'quickU') {
     const id = ensureType(2); if (!id) return toast('В прайсе нет треков');
-    const it = S.prices.find(p => p.id === id), lamp = it.look === 'LIGHT_LINE' ? null : PE.lampType;
+    const it = PXC().find(p => p.id === id), lamp = it.look === 'LIGHT_LINE' ? null : PE.lampType;
     const pv = a === 'quickRect' ? Tracks.fitIn(pts, Tracks.centerRect(pts), true) : a === 'quickL' ? Tracks.centerL(pts) : Tracks.centerU(pts);
-    PE.selTrack = PE.tr.length; return peSet({ tr: PE.tr.concat([Tracks.make(id, pv, a === 'quickRect', lamp, S.prices)]) });
+    PE.selTrack = PE.tr.length; return peSet({ tr: PE.tr.concat([Tracks.make(id, pv, a === 'quickRect', lamp, PXC())]) });
   }
-  if (a === 'quickCurtain') { const id = ensureType(3); if (!id) return; const pv = Tracks.alongLongestWall(pts); if (pv.length === 2) { PE.selTrack = PE.tr.length; peSet({ tr: PE.tr.concat([Tracks.make(id, pv, false, null, S.prices)]) }); } return; }
+  if (a === 'quickCurtain') { const id = ensureType(3); if (!id) return; const pv = Tracks.alongLongestWall(pts); if (pv.length === 2) { PE.selTrack = PE.tr.length; peSet({ tr: PE.tr.concat([Tracks.make(id, pv, false, null, PXC())]) }); } return; }
 }
 function peClose() {
   const p = PE.pts; if (p.length < 4) return;
@@ -396,7 +396,7 @@ function peClose() {
 function curtainSheet(i) {
   const cur = PE.wc[i], len = PE.wl[i] ?? Geo.wall(PE.pts, i);
   sheet(`<h3>Подшторник на стене ${Geo.wallName(PE.pts, i)}</h3>
-    ${curtainItems().map(p => `<div class="ch ${cur && cur.id === p.id ? 'on' : ''}" data-s="c:${esc(p.id)}"><span class="rad"></span><span class="dot" style="background:${curtainColor(S.prices, p.id)}"></span><span class="f1">${esc(p.name)}</span></div>`).join('')}
+    ${curtainItems().map(p => `<div class="ch ${cur && cur.id === p.id ? 'on' : ''}" data-s="c:${esc(p.id)}"><span class="rad"></span><span class="dot" style="background:${curtainColor(PXC(), p.id)}"></span><span class="f1">${esc(p.name)}</span></div>`).join('')}
     <label class="fld">Длина, м (пусто — на всю стену ${num(Geo.round(len))} м)<input class="in" id="cLen" inputmode="decimal" value="${cur && cur.length != null ? numTxt(cur.length) : ''}"></label>
     <button class="btn p" data-s="ok">Сохранить</button>${cur ? '<button class="btn r" data-s="del">Убрать подшторник</button>' : ''}<button class="btn t" data-s="x">Отмена</button>`,
     (k, close, m) => {
@@ -408,13 +408,19 @@ function curtainSheet(i) {
       close(); peSet({ wc });
     });
 }
+const SHOP_OPT = () => shopsList().length ? `<option value="__shop">＋ Товары ${Shops.selOf(est(PE.eid)) ? '«' + esc(Shops.selOf(est(PE.eid)).name) + '»' : 'магазинов'}…</option>` : '';
+const SHOP_PICK = { lightPick: ['SPOT'], trackPick: ['TRACK', 'LINE'], lampPick: ['LAMP'], curtainPick: ['CURTAIN'], wallProf: ['PROFILE'], lightSelType: ['SPOT'] };
 function planChange(t) {
+  if (t.value === '__shop' && SHOP_PICK[t.id]) {
+    const id = t.id; peRender();
+    return shopPickSheet(est(PE.eid), SHOP_PICK[id], p => { const fake = { id, value: p.id }; planChange(fake); });
+  }
   if (t.id === 'wallProf') { const w = fixN(PE.pts.length, PE.wp, peDefProfile()); w[PE.selWall] = t.value; return peSet({ wp: w }); }
   if (t.id === 'wallLen') { const v = parseNum(t.value); if (v && v >= 0.05) peSetLen(PE.selWall, v); return; }
-  if (t.id === 'trackLen') { const v = parseNum(t.value); if (v && v >= 0.05) { const tr = PE.tr.slice(); tr[PE.selTrack] = Tracks.resize(tr[PE.selTrack], v, S.prices, PE.pts); peSet({ tr }); } return; }
+  if (t.id === 'trackLen') { const v = parseNum(t.value); if (v && v >= 0.05) { const tr = PE.tr.slice(); tr[PE.selTrack] = Tracks.resize(tr[PE.selTrack], v, PXC(), PE.pts); peSet({ tr }); } return; }
   if (t.id === 'lightSelType') { const k = PE.selLight, lt = PE.lt.slice(); lt[k] = { ...lt[k], id: t.value }; return peSet({ lt }); }
   if (t.id === 'lightPick') {
-    PE.lightType = t.value || null; const it = S.prices.find(p => p.id === PE.lightType);
+    PE.lightType = t.value || null; const it = PXC().find(p => p.id === PE.lightType);
     if (it && it.look === 'CHANDELIER' && !PE.lt.some(l => l.id === it.id)) { const c = Lights.center(PE.pts, PE.lt); PE.selLight = PE.lt.length; PE.selByTap = false; return peSet({ lt: PE.lt.concat([{ id: it.id, x: c.x, y: c.y }]) }); }
     return peRender();
   }
@@ -548,7 +554,7 @@ function dragEnd(g) {
   if (g.kind === 'pan') return;
   if (g.kind === 'draw') {
     const pv = PE.preview, cut = PE.mode === 3, tid = cut ? PE.curtainType : PE.trackType; PE.preview = null; PE.frozen = null;
-    if (pv && tid) { const it = S.prices.find(p => p.id === tid), trk = Tracks.make(tid, pv, false, cut || it?.look === 'LIGHT_LINE' ? null : PE.lampType, S.prices); if (Trk.length(trk) >= 0.2) { PE.selTrack = PE.tr.length; return peSet({ tr: PE.tr.concat([trk]) }); } }
+    if (pv && tid) { const it = PXC().find(p => p.id === tid), trk = Tracks.make(tid, pv, false, cut || it?.look === 'LIGHT_LINE' ? null : PE.lampType, PXC()); if (Trk.length(trk) >= 0.2) { PE.selTrack = PE.tr.length; return peSet({ tr: PE.tr.concat([trk]) }); } }
     return peRender();
   }
   PE.frozen = null; PE.history.push(g.pre); if (PE.history.length > 60) PE.history.shift();
