@@ -364,8 +364,8 @@ function buildPro(room, prices, opts) {
   const fr = w => wallFrame(w), add = o => { scene.add(o); return o; };
   const winW = Math.min(1.8, winWall.len * 0.5), winH = 1.5, winV = 0.85;
   { const f = fr(winWall), u = winWall.len / 2; winWall.holes.push({ u0: u - winW / 2, u1: u + winW / 2, v0: winV, v1: winV + winH }); const wu = windowUnit(winW, winH, night); wu.position.y = winV; add(f.place(wu, u)); }
-  const inRoom = (f, u, off, w, d) => [[u - w / 2, off], [u + w / 2, off], [u - w / 2, off + d], [u + w / 2, off + d], [u, off + d / 2]].every(([uu, ww]) => { const q = f.pt(uu, ww + 0.02); return Lights.inside(shape, q); });
-  const put = (f, obj, u, off, w, d) => { if (u - w / 2 < -0.01 || u + w / 2 > f.len + 0.01 || !inRoom(f, u, off, w, d)) return null; return add(f.place(obj, u, off)); };
+  const inRoom = (f, u, off, w, d) => [[u - w / 2, off], [u + w / 2, off], [u - w / 2, off + d], [u + w / 2, off + d], [u, off + d / 2]].every(([uu, ww]) => { const q = f.pt(Math.min(Math.max(uu, 0.03), f.len - 0.03), ww + 0.02); return Lights.inside(shape, q); });
+  const put = (f, obj, u, off, w, d) => { if (u - w / 2 < -0.01 || u + w / 2 > f.len + 0.01 || !inRoom(f, u, off, w, d)) return null; obj.userData.furn = true; return add(f.place(obj, u, off)); };
   const wrap = o => { const g = new THREE.Group(); g.add(o); return g; };
   const doorOn = (w, u) => { if (w && w.len >= 1.2) put(fr(w), door(), clamp(u, 0.55, w.len - 0.55), 0, 0.95, 0.05); };
   if (kind === 'hall' && sides.length >= 2) {
@@ -470,20 +470,20 @@ function buildPro(room, prices, opts) {
     // мягкий свет от окна
     const sky = new THREE.SpotLight(0xdbe8ff, 18, 0, 1.2, 1, 1.4); sky.position.set(wc.x + winWall.nx * 0.1, 1.7, wc.y + winWall.nz * 0.1); sky.target.position.set(wc.x + winWall.nx * 3, 0.6, wc.y + winWall.nz * 3); scene.add(sky, sky.target);
   } else {
-    scene.add(new THREE.HemisphereLight(0x9fb0d0, 0x302820, 0.05));
-    const cone = new THREE.MeshBasicMaterial({ color: 0xffe2b5, map: glow, transparent: true, opacity: 0.05, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, toneMapped: false });
+    // ночью: рассеянный тёплый свет, отражённый от стен и полотна (в настоящей комнате верх стен между софитами не бывает чёрным)
+    { const [bw0, bd0] = Geo.bounds(shape), pw0 = spots.length + points.length * 2.5 + ledLights.length * 2; scene.add(new THREE.HemisphereLight(0xfff0de, 0x5a4636, Math.min(0.5, 0.1 + 0.11 * pw0 / Math.max(4, bw0 * bd0)))); }
     const maxShadow = opts.shadows ?? 6; let sh = 0;
     spots.forEach(([x, z, c, ang, k = 1]) => {
-      const sp = new THREE.SpotLight(c, 3.2 * (k === 1 ? 1 : 1.3), 0, ang, 0.7, 2); sp.position.set(x, H - 0.03, z); sp.target.position.set(x, 0, z); scene.add(sp, sp.target);
+      const sp = new THREE.SpotLight(c, 4.2 * (k === 1 ? 1 : 1.3), 0, ang, 0.85, 2); sp.position.set(x, H - 0.03, z); sp.target.position.set(x, 0, z); scene.add(sp, sp.target);
       if (sh < maxShadow) { sp.castShadow = true; sp.shadow.mapSize.set(512, 512); sp.shadow.bias = -0.0006; sp.shadow.radius = 3; sp.shadow.camera.near = 0.05; sh++; }
-      const h = 1.7, r = Math.tan(ang) * h * 0.8, cm = new THREE.Mesh(new THREE.CylinderGeometry(0.03, r, h, 32, 1, true), cone); cm.position.set(x, H - 0.03 - h / 2, z); cm.material.opacity = 0.045; cm.userData.ptHide = true; scene.add(cm);
+      // видимых «лучей-конусов» больше нет: в комнате без дыма их не видно, они выглядели неестественно
     });
     points.forEach(([x, y, z, c, k]) => { const pl = new THREE.PointLight(c, 2.6 * k, 0, 2); pl.position.set(x, y, z); if (k === 1) { pl.castShadow = true; pl.shadow.mapSize.set(512, 512); pl.shadow.bias = -0.002; pl.shadow.radius = 4; } scene.add(pl); });
     { const c0 = Lights.center(shape), [bw, bd] = Geo.bounds(shape), area = Math.max(4, bw * bd), pw = spots.length + points.length * 2.5 + ledLights.length * 2; const bl = new THREE.PointLight(0xffe4c4, 1.7 * pw / area, 0, 1); bl.position.set(c0.x, 0.4, c0.y); scene.add(bl); } // свет, отражённый от пола
     ledLights.forEach(([x, z, len]) => { const pl = new THREE.PointLight(0xffd59a, 0.12 * len, 0, 2); pl.position.set(x, H - 0.15, z); scene.add(pl); });
     if (kind === 'bed') scene.traverse(o => { if (o.material && o.material.emissiveIntensity === 1.2 && o.geometry.type === 'CylinderGeometry') { const wp = new THREE.Vector3(); o.getWorldPosition(wp); const pl = new THREE.PointLight(0xffc985, 1.6, 0, 2); pl.position.copy(wp); scene.add(pl); } });
   }
-  return { scene, keys, reflector, picks };
+  return { scene, keys, reflector, picks, win: winWall ? { x: winWall.mid.x, y: winWall.mid.y } : null };
 }
 
 
@@ -503,6 +503,34 @@ export function autoLevel(hint) {
   return 'lite';
 }
 let ctx = null;
+// Точка съёмки «изнутри» — как на одобренных снимках: из угла комнаты на высоте глаз, взгляд по диагонали
+// (видно потолок, стены, мебель и окно). Угол выбирается так, чтобы камера не попала в мебель и окно было в кадре.
+function cornerView(shape, scene, win) {
+  const n = shape.length, c = Lights.center(shape), furn = [];
+  scene.traverse(o => { if (o.userData.furn) furn.push(new THREE.Box3().setFromObject(o).expandByScalar(0.12)); });
+  const hitFurn = (x, y, z) => furn.some(bx => bx.containsPoint(new THREE.Vector3(x, y, z)));
+  let best = null;
+  for (let i = 0; i < n; i++) {
+    const p = shape[i], a = shape[(i + n - 1) % n], b = shape[(i + 1) % n];
+    const ua = { x: a.x - p.x, y: a.y - p.y }, ub = { x: b.x - p.x, y: b.y - p.y }, la = Math.hypot(ua.x, ua.y), lb = Math.hypot(ub.x, ub.y); if (la < 0.8 || lb < 0.8) continue;
+    let bx = ua.x / la + ub.x / lb, by = ua.y / la + ub.y / lb; const bl = Math.hypot(bx, by); if (bl < 1e-3) continue; bx /= bl; by /= bl;
+    for (const k of [0.5, 0.7, 0.95, 1.3]) {
+      const e = { x: p.x + bx * k, y: p.y + by * k };
+      if (!Lights.inside(shape, e) || Lights.distToEdges(shape, e) < 0.25 || hitFurn(e.x, 1.6, e.y) || hitFurn(e.x, 1.1, e.y)) continue;
+      let dx = c.x - e.x, dy = c.y - e.y; const dl = Math.hypot(dx, dy); if (dl < 0.6) continue; dx /= dl; dy /= dl;
+      const reach = Math.max(...shape.map(q => (q.x - e.x) * dx + (q.y - e.y) * dy));
+      let score = reach - k * 0.8;
+      // в кадре должна быть мебель комнаты (на кухне — гарнитур), а не пустая стена
+      furn.forEach(bx => { const m = bx.getCenter(new THREE.Vector3()), fx = m.x - e.x, fy = m.z - e.y, fl = Math.hypot(fx, fy); if (fl > 0.9 && (fx * dx + fy * dy) / fl > 0.72) score += Math.min(0.6, bx.getSize(new THREE.Vector3()).length() * 0.25); });
+      if (win) { const wx = win.x - e.x, wy = win.y - e.y, wl = Math.hypot(wx, wy) || 1, cos = (wx * dx + wy * dy) / wl; if (cos > 0.82) score += 1.6; else if (cos > 0.6) score += 0.9; else if (cos < 0.2) score -= 0.8; }
+      // мебель прямо перед камерой закрывает вид
+      const ray = new THREE.Ray(new THREE.Vector3(e.x, 1.5, e.y), new THREE.Vector3(dx, 0, dy)); if (furn.some(bx => { const h = ray.intersectBox(bx, new THREE.Vector3()); return h && h.distanceTo(ray.origin) < 1.0; })) score -= 2;
+      if (!best || score > best.score) best = { score, e, dx, dy, reach };
+      break;
+    }
+  }
+  return best;
+}
 function standPoint(shape) {
   const c = Lights.center(shape), [w, d] = Geo.bounds(shape), dir = w >= d ? { x: 1, y: 0 } : { x: 0, y: 1 }, ext = Math.abs(dir.x) * w + Math.abs(dir.y) * d;
   for (const k of [0.38, 0.3, 0.22, 0.15, 0.08, 0]) { const e = { x: c.x - dir.x * ext * k, y: c.y - dir.y * ext * k }; if (Lights.inside(shape, e) && Lights.distToEdges(shape, e) >= Math.min(0.4, ext * 0.1)) return [e, dir]; }
@@ -526,16 +554,18 @@ export async function open3D(host, room, prices, opts, onPick) {
   const pmrem = new THREE.PMREMGenerator(renderer), envRT = pmrem.fromScene(new RoomEnvironment(), 0.04); opts.pmrem = envRT.texture; pmrem.dispose();
   const ps = renderer.getDrawingBufferSize(new THREE.Vector2()); opts.rw = Math.min(ps.x, 1280); opts.rh = Math.min(ps.y, 1280); opts.shadows = L.shadows;
   PEND.length = 0;
-  const { scene, keys, picks } = buildPro(room, prices, opts);
-  const cam = new THREE.PerspectiveCamera(opts.fov || (opts.inside ? 72 : 50), W / Hh, 0.05, 80);
+  const { scene, keys, picks, win } = buildPro(room, prices, opts);
+  const autoFov = () => opts.fov || (opts.inside ? (cam.aspect < 1 ? 78 : 58) : 50);
+  const cam = new THREE.PerspectiveCamera(50, W / Hh, 0.05, 80); cam.fov = autoFov(); cam.updateProjectionMatrix();
   Object.assign(my, { renderer, scene, cam, level, night: !!opts.night, alive: true, envRT });
   scene.traverse(o => { if (o.userData.outside) o.visible = !!opts.inside; });
   // камера и управление
   const controls = new OrbitControls(cam, renderer.domElement); controls.enableDamping = true; controls.dampingFactor = 0.08; my.controls = controls;
   const [bw, bd] = Geo.bounds(room.shape), cx = Math.min(...room.shape.map(p => p.x)) + bw / 2, cz = Math.min(...room.shape.map(p => p.y)) + bd / 2;
   if (opts.inside) {
-    const [e, dir] = standPoint(room.shape);
-    cam.position.set(e.x, 1.55, e.y); controls.target.set(e.x + dir.x * 0.4, 1.75, e.y + dir.y * 0.4);
+    const cv = cornerView(room.shape, scene, win);
+    if (cv) { const up = (1.85 - 1.6) / Math.max(2, cv.reach * 0.8); cam.position.set(cv.e.x, 1.6, cv.e.y); controls.target.set(cv.e.x + cv.dx * 0.4, 1.6 + up * 0.4, cv.e.y + cv.dy * 0.4); }
+    else { const [e, dir] = standPoint(room.shape); cam.position.set(e.x, 1.55, e.y); controls.target.set(e.x + dir.x * 0.4, 1.75, e.y + dir.y * 0.4); }
     controls.enablePan = false; controls.rotateSpeed = -0.35; controls.minDistance = 0.05; controls.maxDistance = 0.6;
   } else {
     const r = Math.max(bw, bd);
@@ -576,7 +606,7 @@ export async function open3D(host, room, prices, opts, onPick) {
     ray.setFromCamera(new THREE.Vector2((ev.clientX - r.left) / r.width * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1), cam);
     const hit = ray.intersectObjects(picks, true)[0]; let o = hit && hit.object; while (o && !o.userData.id) o = o.parent; onPick && onPick(o ? o.userData.id : null);
   });
-  const ro = new ResizeObserver(() => { const w = host.clientWidth, h = host.clientHeight; if (!w || !h || my.paused || !my.alive) return; renderer.setSize(w, h); comp && comp.setSize(w, h); cam.aspect = w / h; cam.updateProjectionMatrix(); full(); }); ro.observe(host); my.ro = ro;
+  const ro = new ResizeObserver(() => { const w = host.clientWidth, h = host.clientHeight; if (!w || !h || my.paused || !my.alive) return; renderer.setSize(w, h); comp && comp.setSize(w, h); cam.aspect = w / h; cam.fov = autoFov(); cam.updateProjectionMatrix(); full(); }); ro.observe(host); my.ro = ro;
   my.ready = true; if (opts.onReady) opts.onReady({ level });
   return my;
 }
