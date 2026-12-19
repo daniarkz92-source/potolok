@@ -1,0 +1,326 @@
+// Потолок — экраны приложения
+'use strict';
+const KEY = 'potolok.v2';
+let S = { prices: DEFAULT_PRICES.map(x => ({ ...x })), settings: { currency: '₸', company: '', companyPhone: '', pricesVersion: PRICES_VERSION, hideSums: false, lastBackup: 0 }, estimates: [] };
+
+// ---------- загрузка и перенос старых данных ----------
+function fixRoom(r) {
+  const b = newRoom(r.name);
+  const x = Object.assign(b, r);
+  x.quantities = x.quantities || {}; x.shape = x.shape || []; x.lights = x.lights || []; x.tracks = x.tracks || [];
+  x.wallProfiles = x.wallProfiles || []; x.wallCurtains = x.wallCurtains || []; x.wallLens = x.wallLens || [];
+  return x;
+}
+function fixEstimate(e) {
+  return Object.assign({ id: uid(), client: '', phone: '', address: '', rooms: [], created: Date.now(), status: 'wait', mountAt: null, payments: [], updated: 0 }, e, { rooms: (e.rooms || []).map(fixRoom) });
+}
+function mergePrices(list) {
+  const have = new Set(list.map(p => p.id));
+  const out = list.map(p => Object.assign({ look: 'NONE', color: '#f5f5f2', perMeter: false, unitName: '', offPlan: false }, p));
+  DEFAULT_PRICES.forEach(d => { if (!have.has(d.id)) { const i = out.map(p => p.category).lastIndexOf(d.category); out.splice(i < 0 ? out.length : i + 1, 0, { ...d }); } });
+  const std = out.find(p => p.id === 'pr_std'); if (std && std.name === 'Стандартный багет') { std.name = 'Галтель'; if (!std.price) std.price = 500; }
+  return out;
+}
+try {
+  const raw = localStorage.getItem(KEY);
+  if (raw) { const d = JSON.parse(raw); S = { ...S, ...d, settings: { ...S.settings, ...(d.settings || {}) } }; S.estimates = S.estimates.map(fixEstimate); if ((S.settings.pricesVersion || 1) < PRICES_VERSION) { S.prices = mergePrices(S.prices); S.settings.pricesVersion = PRICES_VERSION; } }
+  else {
+    const old = localStorage.getItem('potolok.v1');
+    if (old) { const d = JSON.parse(old); S.prices = mergePrices(d.prices || []); S.settings = { ...S.settings, ...(d.settings || {}) }; S.estimates = (d.estimates || []).map(fixEstimate); saveLocal(); }
+  }
+} catch (e) { console.warn(e); }
+function saveLocal() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast('Не удалось сохранить: память телефона заполнена'); } }
+
+// ---------- навигация ----------
+let tab = 'est', folder = 'wait', stack = [];
+try { tab = sessionStorage.getItem('pt.tab') || 'est'; folder = sessionStorage.getItem('pt.folder') || 'wait'; } catch (e) { }
+const top_ = () => stack[stack.length - 1];
+function push(s) { stack.push(s); render(); scrollTo(0, 0); }
+function back() { const s = stack.pop(); if (s && s.t === 'plan') { PE = null; } render(); }
+const est = id => S.estimates.find(e => e.id === id);
+function touchEst(e) { e.updated = Date.now(); saveLocal(); }
+function touchConf() { saveLocal(); }
+const hd = document.getElementById('hd'), mn = document.getElementById('mn'), tabsEl = document.getElementById('tabs');
+const HB = (t, act) => `${stack.length ? `<button class="ib" data-a="back" aria-label="Назад">${I.back}</button>` : ''}<h1>${esc(t)}</h1>${act || ''}`;
+const money = v => S.settings.hideSums ? '****' : nf0.format(v) + ' ' + S.settings.currency;
+const sumS = v => `<span class="sum nw" data-a="toggleSums">${esc(money(v))}</span>`;
+const dateTime = t => new Date(t).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+const CANV = new Map(); let cvN = 0;
+const roomCanvas = (room, cls) => { const id = 'rc' + (cvN++); CANV.set(id, room); return `<canvas id="${id}" class="${cls || ''}"></canvas>`; };
+function paintCanvases() { for (const [id, r] of CANV) { const c = document.getElementById(id); if (c) drawRoomPlan(c, r, S.prices, c.clientWidth < 200); } }
+let rzT; addEventListener('resize', () => { clearTimeout(rzT); rzT = setTimeout(() => { paintCanvases(); if (top_()?.t === 'plan') peRender(); }, 150); });
+
+function render() {
+  CANV.clear(); cvN = 0; document.querySelector('.bar')?.remove();
+  const s = top_();
+  if (!s) { if (tab === 'est') vEstimates(); else if (tab === 'ex') vExamples(); else vPrices(); }
+  else if (s.t === 'est') vEstimate(s.id); else if (s.t === 'room') vRoom(s.eid, s.rid); else if (s.t === 'plan') vPlan(); else if (s.t === 'ex') vExample(s.i); else if (s.t === 'settings') vSettings();
+  tabsEl.innerHTML = [['est', 'Сметы', I.calc], ['ex', 'Примеры', I.pics], ['pr', 'Цены', I.tag]].map(([k, t, ic]) => `<button data-tab="${k}" class="${tab === k ? 'on' : ''}">${ic}${t}</button>`).join('');
+  tabsEl.style.display = s && s.t === 'plan' ? 'none' : '';
+  document.body.classList.toggle('planmode', !!(s && s.t === 'plan'));
+  requestAnimationFrame(paintCanvases);
+}
+
+// ---------- проекты ----------
+function vEstimates() {
+  hd.innerHTML = HB('Потолок', `<button class="ib" data-a="settings" aria-label="Настройки">${I.gear}</button>`);
+  const L = S.estimates.filter(e => (e.status || 'wait') === folder);
+  const cnt = k => S.estimates.filter(e => (e.status || 'wait') === k).length;
+  const hint = { wait: 'Здесь новые проекты, пока клиент думает.', work: 'Здесь проекты, на которые клиент согласился.', done: 'Здесь проекты, где монтаж сделан.' }[folder];
+  mn.innerHTML = licBanner() + `<button class="btn p" data-a="newEst">${I.plus}Новый проект</button>
+  <div class="folders">${FOLDERS.map(([k, t]) => `<button class="chip ${folder === k ? 'on' : ''}" data-folder="${k}">${t} (${cnt(k)})</button>`).join('')}</div>` +
+    (L.length ? L.map(e => {
+      const r = e.rooms[0], area = e.rooms.reduce((a, x) => a + R.area(x), 0);
+      return `<div class="card pcard tap" data-open="${esc(e.id)}">${r ? roomCanvas(r) : ''}<div class="col f1"><span class="b">${esc(e.client || 'Проект без имени')}</span>
+      <span class="sm">${e.rooms.length} пом. · ${num(area)} м²</span><span class="sm">Создан: ${dateTime(e.created)}</span>${e.address ? `<span class="sm">${esc(e.address)}</span>` : ''}${e.mountAt ? `<span class="sm" style="color:var(--acc)">Монтаж: ${dateTime(e.mountAt)}</span>` : ''}</div>
+      <div class="col" style="align-items:flex-end;gap:4px"><span class="b pr">${sumS(Calc.total(e, S.prices))}</span><button class="more" data-more="${esc(e.id)}" aria-label="Ещё">⋯</button></div></div>`;
+    }).join('') : `<div class="card empty"><h3 style="margin:6px 0">${S.estimates.length ? 'В этой папке пусто' : 'Пока нет расчётов'}</h3><p class="sm" style="margin:0">${S.estimates.length ? hint : 'Нажмите «Новый проект», укажите клиента, начертите комнаты, выберите полотно, профиль, вставку и софиты — стоимость посчитается сразу.'}</p></div>`) +
+    `<p class="sm" style="margin:0 4px">${hint} Нажмите ⋯ у проекта, чтобы перенести его в другую папку или удалить.</p>`;
+}
+function newProjectSheet() {
+  sheet(`<h3>Новый проект</h3><p class="sm" style="margin:0">Можно заполнить позже.</p>
+  <label class="fld">Имя клиента<input class="in" id="npC" autocomplete="off"></label><label class="fld">Телефон<input class="in" id="npP" type="tel"></label><label class="fld">Адрес объекта<input class="in" id="npA"></label>
+  <button class="btn p" data-s="ok">Создать</button><button class="btn t" data-s="x">Отмена</button>`, (k, close, m) => {
+    if (k === 'x') return close();
+    const e = fixEstimate({ id: uid(), client: m.querySelector('#npC').value.trim(), phone: m.querySelector('#npP').value.trim(), address: m.querySelector('#npA').value.trim(), status: folder, created: Date.now() });
+    S.estimates.unshift(e); touchEst(e); close(); push({ t: 'est', id: e.id });
+  });
+}
+function moreSheet(e) {
+  sheet(`<h3>${esc(e.client || 'Проект без имени')}</h3>${FOLDERS.filter(([k]) => k !== (e.status || 'wait')).map(([k, t]) => `<button class="btn t" data-s="mv:${k}">Переместить в «${t}»</button>`).join('')}
+  <button class="btn r" data-s="del">${I.del}Удалить проект</button><button class="btn t" data-s="x">Отмена</button>`, (k, close) => {
+    close(); if (k.startsWith('mv:')) { e.status = k.slice(3); touchEst(e); render(); toast('Перенесено'); }
+    if (k === 'del') confirmS('Удалить проект?', 'Проект удалится без возможности отменить.', 'Да', () => { S.estimates = S.estimates.filter(x => x.id !== e.id); saveLocal(); if (top_()?.t === 'est') stack.pop(); render(); });
+  });
+}
+function vEstimate(id) {
+  const e = est(id); if (!e) return back();
+  const st = FOLDERS.find(f => f[0] === (e.status || 'wait'))[1];
+  hd.innerHTML = HB('Проект', `<button class="stbtn" data-a="status">${esc(st.replace('Ожидают ответа', 'Ожидает').replace('Завершённые', 'Завершён'))} ▾</button>`);
+  const area = e.rooms.reduce((a, r) => a + R.area(r), 0), per = e.rooms.reduce((a, r) => a + R.perimeter(r), 0), tot = Calc.total(e, S.prices), paid = (e.payments || []).reduce((a, p) => a + p.amount, 0);
+  mn.innerHTML = `<label class="fld">Клиент<input class="in" data-f="client" value="${esc(e.client)}" autocomplete="off"></label>
+  <label class="fld">Телефон<input class="in" data-f="phone" type="tel" value="${esc(e.phone)}"></label>
+  <label class="fld">Адрес объекта<input class="in" data-f="address" value="${esc(e.address)}"></label>
+  <span class="sm">Создан: ${dateTime(e.created)}</span>
+  <h2>Помещения (${e.rooms.length})</h2>` +
+    (e.rooms.length ? e.rooms.map(r => {
+      const lights = r.lights.length || Object.entries(r.quantities).filter(([k, v]) => v > 0 && S.prices.some(x => x.id === k && x.category === 'LIGHT' && !x.perMeter)).reduce((a, [, v]) => a + v, 0);
+      return `<div class="card pcard tap" data-room="${esc(r.id)}">${roomCanvas(r)}<div class="col f1"><span class="b">${esc(r.name)}</span><span class="sm">S = ${num(R.area(r))} м² · P = ${num(R.perimeter(r))} м</span>${lights ? `<span class="sm">Светильников: ${Math.floor(lights)} шт</span>` : ''}</div><span class="b">${sumS(Calc.roomTotal(r, S.prices))}</span></div>`;
+    }).join('') : `<p class="sm" style="margin:0">Помещений пока нет. Нажмите «Добавить помещение» и начертите комнату.</p>`) +
+    `<button class="btn o" data-a="addRoom">${I.plus}Добавить помещение</button>
+  <div class="card col" style="gap:8px"><span class="b">Монтаж</span><input class="in" type="datetime-local" data-mount value="${e.mountAt ? toLocalInput(e.mountAt) : ''}">${e.mountAt ? '' : '<span class="sm">Дата не назначена</span>'}</div>
+  <div class="card col" style="gap:6px"><span class="b">Оплата клиента</span>
+    ${(e.payments || []).length ? e.payments.map((p, i) => `<div class="ln"><span class="f1">${esc(p.note || 'Оплата')} <span class="sm">${dateTime(p.at)}</span></span>${sumS(p.amount)}<button class="more" data-delpay="${i}" aria-label="Удалить оплату">✕</button></div>`).join('') : '<span class="sm">Оплат пока нет</span>'}
+    <div class="row"><span class="f1">Остаток</span><b>${sumS(Math.max(0, tot - paid))}</b></div>
+    <button class="btn t" data-a="addPay">${paid ? 'Добавить оплату' : 'Внести аванс'}</button></div>
+  <div class="tot"><div class="row"><span>Площадь всего</span><span class="nw">${num(area)} м²</span></div><div class="row"><span>Периметр всего</span><span class="nw">${num(per)} м</span></div>
+  <hr style="border:0;border-top:1px solid rgba(255,255,255,.3)"><div class="row"><span class="b">ИТОГО ПО ПРОЕКТУ</span><span class="big">${sumS(tot)}</span></div></div>
+  <button class="btn r" data-a="delEst">${I.del}Удалить проект</button>`;
+}
+const toLocalInput = t => { const d = new Date(t - new Date(t).getTimezoneOffset() * 60000); return d.toISOString().slice(0, 16); };
+function roomTypeSheet(e) {
+  sheet(`<h3>Какое помещение?</h3><div class="chips">${ROOM_TYPES.map(t => `<button class="chip" data-s="t:${esc(t)}">${esc(t)}</button>`).join('')}</div>
+  <label class="fld">Или своё название<input class="in" id="rtN"></label><button class="btn p" data-s="own">Добавить</button><button class="btn t" data-s="x">Отмена</button>`, (k, close, m) => {
+    if (k === 'x') return close();
+    let name = k.startsWith('t:') ? k.slice(2) : m.querySelector('#rtN').value.trim(); if (!name) return;
+    name = roomNameAdd(e.rooms, name);
+    const r = newRoom(name), f = c => S.prices.find(x => x.category === c)?.id || null;
+    r.canvasId = f('CANVAS'); r.profileId = f('PROFILE'); r.insertId = f('INSERT');
+    e.rooms.push(r); touchEst(e); close(); stack.push({ t: 'room', eid: e.id, rid: r.id }); openPlan(e.id, r.id);
+  });
+}
+function paySheet(e) {
+  const rest = Math.max(0, Calc.total(e, S.prices) - (e.payments || []).reduce((a, p) => a + p.amount, 0));
+  sheet(`<h3>Оплата</h3><label class="fld">Сумма, ${esc(S.settings.currency)}<input class="in" id="pyA" inputmode="decimal"></label>${rest ? `<button class="chip" data-s="all">Весь остаток: ${esc(nf0.format(rest))}</button>` : ''}
+  <label class="fld">Заметка<input class="in" id="pyN" placeholder="${(e.payments || []).length ? 'Оплата' : 'Аванс'}"></label><button class="btn p" data-s="ok">Сохранить</button><button class="btn t" data-s="x">Отмена</button>`, (k, close, m) => {
+    if (k === 'all') { m.querySelector('#pyA').value = Math.round(rest); return; }
+    if (k === 'x') return close();
+    const v = parseNum(m.querySelector('#pyA').value); if (!v || v <= 0) return toast('Введите сумму');
+    e.payments = (e.payments || []).concat([{ amount: v, at: Date.now(), note: m.querySelector('#pyN').value.trim() || ((e.payments || []).length ? 'Оплата' : 'Аванс') }]); touchEst(e); close(); render();
+  });
+}
+
+// ---------- комната ----------
+function vRoom(eid, rid) {
+  const e = est(eid), r = e && e.rooms.find(x => x.id === rid); if (!r) return back();
+  hd.innerHTML = HB(r.name, `<button class="ib" data-a="copyRoom" aria-label="Копировать">${I.copy}</button><button class="ib red" data-a="delRoom" aria-label="Удалить">${I.del}</button>`);
+  const cats = c => S.prices.filter(x => x.category === c);
+  const opt = (list, sel) => list.map(p => `<option value="${esc(p.id)}" ${p.id === sel ? 'selected' : ''}>${esc(shortName(p.name))} — ${esc(money(p.price))}/${unitOf(p)}</option>`).join('');
+  const hs = R.hasShape(r), profs = hs ? [...new Set(r.shape.map((_, i) => R.wallProfile(r, i)))] : [r.profileId];
+  const extras = S.prices.filter(p => (p.category === 'EXTRA' && !Lights.placeable(p) && p.id !== 'e_corner') || (p.category === 'LIGHT' && (p.offPlan || (p.perMeter && !Tracks.fromTracks(p)))) || (!hs && p.category === 'LIGHT'));
+  const qty = x => { const q = r.quantities[x.id] || 0; return `<div class="row" style="padding:4px 0"><div class="col f1"><span>${esc(x.name)}</span><span class="sm">${esc(money(x.price))} за ${x.perMeter ? 'м' : unitOf(x)}${q > 0 ? ' · = ' + esc(money(x.price * q)) : ''}</span></div>
+    ${x.perMeter ? `<input class="in qm" data-q="${esc(x.id)}" inputmode="decimal" placeholder="метров" value="${numTxt(q)}">` : `<div class="qty"><button class="qb" data-dq="${esc(x.id)}" data-d="-1" aria-label="Меньше">−</button><b>${Math.floor(q)}</b><button class="qb" data-dq="${esc(x.id)}" data-d="1" aria-label="Больше">+</button></div>`}</div>`; };
+  const L = Calc.lines(r, S.prices);
+  mn.innerHTML = `<div class="roompic tap" data-a="openPlan">${roomCanvas(r)}${hs ? `<span class="sp">S = ${num(R.area(r))} м² · P = ${num(R.perimeter(r))} м</span>` : ''}</div>
+  ${hs ? '<p class="sm" style="margin:0">Нажмите на чертёж, чтобы изменить стены, софиты, треки и подшторник.</p>' : (r.manual || r.length ? `<p class="sm" style="margin:0">${r.shape.length || !(r.quantities && Object.keys(r.quantities).length) ? 'Комната ещё не начерчена. Нарисуйте стены и углы, затем впишите замеры.' : 'Эта комната посчитана в старой версии без чертежа. Цифры сохранены. Чтобы перейти на чертёж, нарисуйте комнату.'}</p><button class="btn p" data-a="openPlan">Нарисовать комнату</button>` : '')}
+  <label class="fld">Название помещения<input class="in" data-rf="name" value="${esc(r.name)}"></label>
+  <label class="fld">Полотно<span class="selwrap"><select data-sel="canvasId">${opt(cats('CANVAS'), r.canvasId)}</select></span></label>
+  <label class="fld">Профиль<span class="selwrap"><select data-sel="profileId">${profs.length > 1 ? '<option value="" selected>Разные по стенам</option>' : ''}${opt(cats('PROFILE'), profs.length > 1 ? null : profs[0])}</select></span></label>
+  <label class="fld">Вставка<span class="selwrap"><select data-sel="insertId"><option value="">Без вставки</option>${opt(cats('INSERT'), r.insertId)}</select></span></label>
+  ${hs && r.insertId ? `<span class="sm">Считается по стенам с галтелью: ${num(Calc.insertMeters(r, S.prices))} м</span>` : ''}
+  ${extras.length ? `<h2>Дополнительно</h2><div class="card">${extras.map(qty).join('')}</div>` : ''}
+  <h2>Подробный расчёт</h2><div class="card">${L.length ? L.map(l => `<div class="ln"><span class="f1 sm">${esc(l.name)}<br>${num(l.qty)} ${l.unit} × ${esc(money(l.price))}</span>${sumS(l.sum)}</div>`).join('') : '<span class="sm">Пока пусто</span>'}</div>
+  <label class="fld">Заметки к комнате<textarea class="in" data-rf="notes" placeholder="Высота потолка, трубы, люстра клиента…">${esc(r.notes || '')}</textarea></label>
+  <div style="height:64px"></div>`;
+  const bar = document.createElement('div'); bar.className = 'bar'; bar.innerHTML = `<span>Стоимость помещения</span><span class="big">${sumS(Calc.roomTotal(r, S.prices))}</span>`; document.body.appendChild(bar);
+}
+
+// ---------- примеры ----------
+function vExamples() {
+  hd.innerHTML = HB('Примеры потолков');
+  mn.innerHTML = `<div class="grid">${EXAMPLES.map((x, i) => `<div class="card tap" data-ex="${i}"><img class="photo" src="${x.photos[0]}" alt="" style="border-radius:0;aspect-ratio:1.2;object-fit:cover"><div><div class="b" style="line-height:1.25">${esc(x.title)}</div></div></div>`).join('')}</div>`;
+}
+function vExample(i) {
+  const x = EXAMPLES[i]; hd.innerHTML = HB(x.title);
+  mn.innerHTML = x.photos.map(p => `<img class="photo" src="${p}" alt="">`).join('') + `<p style="margin:0">${esc(x.desc)}</p>`;
+}
+
+// ---------- цены ----------
+let priceQ = '';
+function vPrices() {
+  hd.innerHTML = HB('Мои цены', `<button class="ib" data-a="resetPr" aria-label="Сбросить цены">${I.reset}</button>`);
+  const q = priceQ.trim().toLowerCase();
+  mn.innerHTML = `<input class="in" id="pq" placeholder="Поиск по прайсу" value="${esc(priceQ)}" autocomplete="off">
+  <p class="sm" style="margin:0 2px">Нажмите на позицию, чтобы изменить название или цену. Цены сразу применяются ко всем расчётам.</p>` +
+    CATS.map(c => { const list = S.prices.filter(x => x.category === c && (!q || x.name.toLowerCase().includes(q))); if (q && !list.length) return '';
+      return `<div class="row"><h2 class="f1">${CAT[c].title}</h2><button class="ib" data-addp="${c}" aria-label="Добавить">${I.plus}</button></div><div class="card">` +
+        list.map(x => `<div class="ln tap" data-pe="${esc(x.id)}" style="align-items:center;min-height:44px">${c === 'CANVAS' ? `<span class="dot" style="background:${esc(x.color)}"></span>` : ''}<span class="f1">${esc(x.name)}</span><span class="b nw">${esc(money(x.price))} / ${esc(unitOf(x))}</span></div>`).join('') + '</div>';
+    }).join('');
+}
+const LOOKS_CANVAS = [['MATTE', 'Матовое'], ['GLOSS', 'Глянец'], ['SATIN', 'Сатин'], ['FABRIC', 'Ткань'], ['COLOR', 'Цветное']];
+const LOOKS_PROFILE = [['STANDARD', 'Галтель'], ['BAGUETTE_INSERT', 'Багет + вставка'], ['SHADOW', 'Теневой'], ['FLOATING', 'Парящий']];
+const LOOKS_LIGHT = [['SPOT', 'Софит'], ['SPOT_DOUBLE', 'Двойной'], ['SPOT_SQUARE', 'Квадрат'], ['BH10', 'BH10'], ['CHANDELIER', 'Люстра'], ['LIGHT_LINE', 'Линия'], ['TRACK', 'Трек'], ['TRACK_SURFACE', 'Накладной трек'], ['CUP', 'Стаканчик'], ['LINEAR', 'Линейный']];
+const COLORS = ['#f4f4f1', '#ffffff', '#f7f3ec', '#f0ece3', '#e9dcc6', '#d8c3a5', '#9fb8c9', '#b9d3c2', '#e7c3c3', '#c9c1df', '#7a8a99', '#1e1f22'];
+function priceSheet(item, isNew) {
+  let x = { ...item };
+  const body = () => {
+    const lc = (opts, sel) => `<div class="chips">${opts.map(([k, t]) => `<button class="chip ${sel === k ? 'on' : ''}" data-s="look:${k}">${t}</button>`).join('')}</div>`;
+    return `<h3>${isNew ? 'Новый пункт' : 'Изменить позицию'}</h3>
+    <label class="fld">Раздел<span class="selwrap"><select id="pc">${CATS.map(c => `<option value="${c}" ${c === x.category ? 'selected' : ''}>${CAT[c].title}</option>`).join('')}</select></span></label>
+    <label class="fld">Название<input class="in" id="pn" value="${esc(x.name)}"></label>
+    <div class="g2"><label class="fld">Цена, ${esc(S.settings.currency)}<input class="in" id="pp" inputmode="decimal" value="${numTxt(x.price)}"></label><label class="fld">Ед.<input class="in" id="pu" value="${esc(x.unitName || unitOf(x))}"></label></div>
+    ${x.category === 'LIGHT' || x.category === 'EXTRA' ? `<label class="chk"><input type="checkbox" id="pm" ${x.perMeter ? 'checked' : ''}>Считать за метр (а не за штуку)</label>
+      <span class="sm">Как ставить на чертёж</span><div class="chips"><button class="chip ${!x.offPlan && (x.category === 'LIGHT' ? !Tracks.fromTracks(x) && !x.perMeter : x.look === 'POINT' || x.look === 'VENT') ? 'on' : ''}" data-s="put:point">Точкой</button><button class="chip ${!x.offPlan && x.category === 'LIGHT' && Tracks.isTrack(x) ? 'on' : ''}" data-s="put:line">Линией</button><button class="chip ${x.offPlan || (x.category === 'EXTRA' && x.look !== 'POINT' && x.look !== 'VENT') ? 'on' : ''}" data-s="put:off">Не на чертёж</button></div>` : ''}
+    ${x.category === 'CANVAS' ? `<span class="sm">Цвет на картинке</span><div class="chips">${COLORS.map(c => `<button class="sw ${c === x.color ? 'on' : ''}" style="background:${c}" data-s="col:${c}" aria-label="Цвет"></button>`).join('')}</div><span class="sm">Фактура</span>${lc(LOOKS_CANVAS, x.look)}` : ''}
+    ${x.category === 'PROFILE' ? `<span class="sm">Как выглядит</span>${lc(LOOKS_PROFILE, x.look)}` : ''}
+    ${x.category === 'LIGHT' ? `<span class="sm">Как рисовать на чертеже</span>${lc(LOOKS_LIGHT, x.look)}` : ''}
+    <button class="btn p" data-s="save">Сохранить</button>${isNew ? '' : '<button class="btn r" data-s="del">Удалить позицию</button>'}<button class="btn t" data-s="x">Отмена</button>`;
+  };
+  const grab = m => { x.name = m.querySelector('#pn').value; x.price = parseNum(m.querySelector('#pp').value) || 0; const pm = m.querySelector('#pm'); if (pm) x.perMeter = pm.checked; const u = m.querySelector('#pu').value.trim(); x.unitName = u && u !== unitOf({ ...x, unitName: '' }) ? u : ''; };
+  const m = sheet(body(), (k, close, m) => {
+    grab(m);
+    if (k.startsWith('look:')) { x.look = k.slice(5); if (x.look === 'LIGHT_LINE' || x.look === 'TRACK' || x.look === 'TRACK_SURFACE') x.perMeter = true; m.firstChild.innerHTML = body(); }
+    else if (k.startsWith('col:')) { x.color = k.slice(4); m.firstChild.innerHTML = body(); }
+    else if (k.startsWith('put:')) { const v = k.slice(4); x.offPlan = v === 'off'; if (v === 'point') { x.perMeter = false; if (x.category === 'EXTRA') x.look = 'POINT'; else if (Tracks.fromTracks(x)) x.look = 'SPOT'; } if (v === 'line') { x.category = 'LIGHT'; x.look = 'LIGHT_LINE'; x.perMeter = true; } if (v === 'off' && x.category === 'EXTRA' && x.look === 'POINT') x.look = 'NONE'; m.firstChild.innerHTML = body(); }
+    else if (k === 'x') close();
+    else if (k === 'save') { x.name = x.name.trim(); if (!x.name) return toast('Введите название'); const i = S.prices.findIndex(y => y.id === x.id); if (i >= 0) S.prices[i] = x; else S.prices.push(x); touchConf(); close(); render(); }
+    else if (k === 'del') { close(); confirmS(`Удалить «${x.name}»?`, 'Позиция пропадёт из прайса и из расчётов, где она была выбрана.', 'Да', () => { S.prices = S.prices.filter(y => y.id !== x.id); touchConf(); render(); }); }
+  });
+  m.addEventListener('change', ev => { if (ev.target.id === 'pc') { grab(m); x.category = ev.target.value; x.look = { CANVAS: 'MATTE', PROFILE: 'STANDARD', LIGHT: 'SPOT' }[x.category] || 'NONE'; m.firstChild.innerHTML = body(); } });
+  if (isNew) setTimeout(() => m.querySelector('#pn')?.focus(), 50);
+}
+
+// ---------- настройки ----------
+function vSettings() {
+  const s = S.settings; hd.innerHTML = HB('Настройки');
+  mn.innerHTML = `<div class="card col" style="gap:10px"><span class="b">Данные для сметы</span>
+  <label class="fld">Название компании / мастер<input class="in" data-set="company" value="${esc(s.company)}"></label>
+  <label class="fld">Ваш телефон<input class="in" data-set="companyPhone" type="tel" value="${esc(s.companyPhone)}"></label>
+  <label class="fld">Валюта<input class="in" data-set="currency" value="${esc(s.currency)}"></label></div>
+  <div class="card col" style="gap:8px"><span class="b">Резервная копия</span><span class="sm">Все проекты и цены хранятся только на этом телефоне. Если телефон потеряется или сломается, проекты можно будет загрузить из копии. Отправьте её себе в WhatsApp, Telegram или на почту.</span>
+  ${s.lastBackup ? `<span class="sm">Последняя копия: ${dateTime(s.lastBackup)}</span>` : ''}
+  <button class="btn t" data-a="backup">${I.share}Сохранить копию</button><label class="btn o" style="cursor:pointer">Загрузить копию<input type="file" id="restoreFile" accept=".json,application/json" hidden></label></div>
+  <div class="card col" style="gap:8px"><span class="b">Суммы</span><label class="chk"><input type="checkbox" data-a="toggleSums" ${s.hideSums ? 'checked' : ''}>Скрыть суммы звёздочками</label><span class="sm">Удобно, когда клиент смотрит в телефон. Нажатие на любую сумму тоже прячет и показывает их.</span></div>
+  <div class="card col" style="gap:8px"><span class="b">Лицензия</span>${licText()}<button class="btn t" data-a="enterCode">Ввести код</button></div>
+  <p class="sm" style="text-align:center">Потолок для iPhone · версия ${APP_VERSION}</p>`;
+}
+async function doBackup() {
+  const name = 'potolok-' + new Date().toISOString().slice(0, 10) + '.json', blob = new Blob([JSON.stringify({ potolok: 2, ...S })], { type: 'application/json' }), file = new File([blob], name, { type: 'application/json' });
+  try {
+    if (navigator.canShare && navigator.canShare({ files: [file] })) await navigator.share({ files: [file], title: 'Копия «Потолок»' });
+    else { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
+    S.settings.lastBackup = Date.now(); saveLocal(); render();
+  } catch (e) { if (e.name !== 'AbortError') toast('Не удалось сохранить копию'); }
+}
+function restoreFrom(file) {
+  const fr = new FileReader();
+  fr.onload = () => {
+    try {
+      const d = JSON.parse(fr.result); if (!Array.isArray(d.estimates)) throw 0;
+      sheet(`<h3>Загрузить копию</h3><p class="sm" style="margin:0">В копии проектов: ${d.estimates.length}.</p><button class="btn p" data-s="rep">Заменить всё</button><button class="btn t" data-s="add">Добавить к моим</button><button class="btn t" data-s="x">Отмена</button>`, (k, close) => {
+        close(); if (k === 'x') return;
+        const ests = d.estimates.map(fixEstimate);
+        if (k === 'rep') { S.prices = mergePrices(d.prices || S.prices); S.settings = { ...S.settings, ...(d.settings || {}) }; S.estimates = ests; }
+        else { const have = new Set(S.estimates.map(e => e.id)); S.estimates = S.estimates.concat(ests.filter(e => !have.has(e.id))); }
+        saveLocal(); render(); toast('Копия загружена');
+      });
+    } catch (_) { toast('Это не похоже на копию «Потолок»'); }
+  };
+  fr.readAsText(file);
+}
+
+// ---------- окна ----------
+function sheet(html, onClick) {
+  const m = document.createElement('div'); m.className = 'mask'; m.innerHTML = `<div class="sheet">${html}</div>`; document.body.appendChild(m);
+  const close = () => m.remove();
+  m.addEventListener('click', ev => { if (ev.target === m) return close(); const b = ev.target.closest('[data-s]'); if (b) onClick(b.dataset.s, close, m, b); });
+  return m;
+}
+function confirmS(title, text, yes, fn) { sheet(`<h3>${esc(title)}</h3>${text ? `<p class="sm" style="margin:0">${esc(text)}</p>` : ''}<button class="btn p" data-s="y" style="background:var(--red)">${esc(yes)}</button><button class="btn t" data-s="n">${yes === 'Да' ? 'Нет' : 'Отмена'}</button>`, (k, close) => { close(); if (k === 'y') fn(); }); }
+function toast(t) { const d = document.createElement('div'); d.className = 'toast'; d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), 2000); }
+
+// ---------- события ----------
+document.addEventListener('click', ev => {
+  const t = ev.target; if (t.closest('.mask') || t.closest('.lock')) return; let el;
+  if (top_()?.t === 'plan' && !t.closest('header')) return;
+  if ((el = t.closest('[data-tab]'))) { tab = el.dataset.tab; stack = []; PE = null; try { sessionStorage.setItem('pt.tab', tab); } catch (e) { } render(); scrollTo(0, 0); return; }
+  if ((el = t.closest('[data-folder]'))) { folder = el.dataset.folder; try { sessionStorage.setItem('pt.folder', folder); } catch (e) { } return render(); }
+  if ((el = t.closest('[data-more]'))) { ev.stopPropagation(); return moreSheet(est(el.dataset.more)); }
+  if ((el = t.closest('[data-a=toggleSums]'))) { S.settings.hideSums = !S.settings.hideSums; saveLocal(); const y = scrollY; render(); scrollTo(0, y); return; }
+  if ((el = t.closest('[data-open]'))) return push({ t: 'est', id: el.dataset.open });
+  if ((el = t.closest('[data-room]'))) return push({ t: 'room', eid: top_().id, rid: el.dataset.room });
+  if ((el = t.closest('[data-ex]'))) return push({ t: 'ex', i: +el.dataset.ex });
+  if ((el = t.closest('[data-pe]'))) return priceSheet(S.prices.find(x => x.id === el.dataset.pe), false);
+  if ((el = t.closest('[data-addp]'))) { const c = el.dataset.addp; return priceSheet({ id: uid(), category: c, name: '', price: 0, look: { CANVAS: 'MATTE', PROFILE: 'STANDARD', LIGHT: 'SPOT' }[c] || 'NONE', color: '#f4f4f1', perMeter: false, unitName: '', offPlan: false }, true); }
+  const s = top_(), e = s && (s.eid ? est(s.eid) : s.id ? est(s.id) : null), r = e && s.rid ? e.rooms.find(x => x.id === s.rid) : null;
+  if ((el = t.closest('[data-delpay]'))) { const i = +el.dataset.delpay; return confirmS('Удалить оплату?', '', 'Да', () => { e.payments.splice(i, 1); touchEst(e); render(); }); }
+  if ((el = t.closest('[data-dq]'))) { const id = el.dataset.dq; r.quantities[id] = Math.max(0, (r.quantities[id] || 0) + (+el.dataset.d)); touchEst(e); const y = scrollY; render(); scrollTo(0, y); return; }
+  if (!(el = t.closest('[data-a]'))) return; const a = el.dataset.a;
+  if (a === 'back') back();
+  else if (a === 'settings') push({ t: 'settings' });
+  else if (a === 'newEst') newProjectSheet();
+  else if (a === 'status') sheet(`<h3>Папка проекта</h3>${FOLDERS.map(([k, tt]) => `<div class="ch ${(e.status || 'wait') === k ? 'on' : ''}" data-s="${k}"><span class="rad"></span>${tt}</div>`).join('')}`, (k, close) => { e.status = k; folder = k; touchEst(e); close(); render(); });
+  else if (a === 'delEst') confirmS('Удалить проект?', 'Проект удалится без возможности отменить.', 'Да', () => { S.estimates = S.estimates.filter(x => x.id !== e.id); saveLocal(); back(); });
+  else if (a === 'addRoom') roomTypeSheet(e);
+  else if (a === 'addPay') paySheet(e);
+  else if (a === 'openPlan') openPlan(e.id, r.id);
+  else if (a === 'copyRoom') { const c = JSON.parse(JSON.stringify(r)); c.id = uid(); c.name = r.name + ' (копия)'; e.rooms.push(c); touchEst(e); back(); }
+  else if (a === 'delRoom') confirmS('Удалить помещение?', '', 'Да', () => { e.rooms = e.rooms.filter(x => x.id !== r.id); touchEst(e); back(); });
+  else if (a === 'resetPr') confirmS('Вернуть цены по умолчанию?', 'Все ваши изменения в прайсе будут заменены стандартными ценами. Проекты останутся.', 'Сбросить', () => { S.prices = DEFAULT_PRICES.map(x => ({ ...x })); touchConf(); render(); });
+  else if (a === 'backup') doBackup();
+  else if (a === 'enterCode') codeSheet();
+});
+document.addEventListener('input', ev => {
+  const t = ev.target, s = top_(); if (t.closest('.mask')) return;
+  if (t.id === 'pq') { priceQ = t.value; const pos = t.selectionStart; vPrices(); const n = document.getElementById('pq'); n.focus(); n.setSelectionRange(pos, pos); return; }
+  if (!s) return;
+  if (s.t === 'est') { const e = est(s.id); if (t.dataset.f) { e[t.dataset.f] = t.value; touchEst(e); } }
+  else if (s.t === 'room') {
+    const e = est(s.eid), r = e.rooms.find(x => x.id === s.rid);
+    if (t.dataset.rf) { r[t.dataset.rf] = t.value; if (t.dataset.rf === 'name') hd.querySelector('h1').textContent = t.value; touchEst(e); }
+    else if (t.dataset.q) { r.quantities[t.dataset.q] = Math.max(0, parseNum(t.value) || 0); touchEst(e); document.querySelector('.bar .big').innerHTML = sumS(Calc.roomTotal(r, S.prices)); }
+  } else if (s.t === 'settings' && t.dataset.set) { S.settings[t.dataset.set] = t.value.trim() || (t.dataset.set === 'currency' ? '₸' : ''); saveLocal(); }
+});
+document.addEventListener('change', ev => {
+  const t = ev.target, s = top_(); if (t.closest('.mask')) return;
+  if (t.id === 'restoreFile' && t.files[0]) return restoreFrom(t.files[0]);
+  if (t.dataset.mount !== undefined && s?.t === 'est') { const e = est(s.id); e.mountAt = t.value ? new Date(t.value).getTime() : null; touchEst(e); return; }
+  if (s?.t === 'room' && t.dataset.sel) {
+    const e = est(s.eid), r = e.rooms.find(x => x.id === s.rid), k = t.dataset.sel, v = t.value || null;
+    if (k === 'profileId') { if (!v) return; r.profileId = v; if (R.hasShape(r)) r.wallProfiles = r.shape.map(() => v); const pf = S.prices.find(x => x.id === v); if (pf && pf.look !== 'STANDARD' && !R.hasShape(r)) r.insertId = null; }
+    else r[k] = v;
+    touchEst(e); const y = scrollY; render(); scrollTo(0, y);
+  }
+  if (s?.t === 'room' && t.dataset.q) render();
+});
+document.addEventListener('focusin', ev => { const t = ev.target; if (t.matches && t.matches('input[inputmode=decimal]')) setTimeout(() => { try { t.select(); } catch (_) { } }, 30); });
