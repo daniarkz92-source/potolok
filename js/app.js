@@ -69,7 +69,7 @@ let rzT; addEventListener('resize', () => { clearTimeout(rzT); rzT = setTimeout(
 
 function render() {
   CANV.clear(); cvN = 0; document.querySelector('.bar')?.remove();
-  const s = top_(); if (s?.t !== '3d') window.close3D?.();
+  const s = top_(); if (s?.t !== '3d') { photoAbort?.abort(); window.close3D?.(); }
   if (!s) { if (tab === 'est') vEstimates(); else if (tab === 'ex') vExamples(); else vPrices(); }
   else if (s.t === 'est') vEstimate(s.id); else if (s.t === 'room') vRoom(s.eid, s.rid); else if (s.t === 'plan') vPlan(); else if (s.t === 'ex') vExample(s.i); else if (s.t === 'myex') vMyExample(s.id); else if (s.t === 'exedit') vExEdit(); else if (s.t === 'settings') vSettings(); else if (s.t === '3d') v3D(s.eid, s.rid); else if (s.t === 'apt') vApartment(s.eid); else if (s.t === 'goods') vGoods(s);
   tabsEl.innerHTML = [['est', 'Сметы', I.calc], ['ex', 'Примеры', I.pics], ['pr', 'Цены', I.tag]].map(([k, t, ic]) => `<button data-tab="${k}" class="${tab === k ? 'on' : ''}">${ic}${t}</button>`).join('');
@@ -193,12 +193,38 @@ function v3D(eid, rid) {
   const cv = PXC().find(p => p.id === (V3.canvasId || r.canvasId));
   hd.innerHTML = HB(r.name + ' — 3D');
   mn.innerHTML = `<div class="v3host" id="v3host"></div>
-  <div class="v3bar"><button class="chip ${V3.inside ? '' : 'on'}" data-a="v3in">${V3.inside ? 'Изнутри' : 'Снаружи'}</button><button class="chip ${V3.night ? 'on' : ''}" data-a="v3night">${V3.night ? I.moon + ' Ночь' : I.sun + ' День'}</button><button class="chip" data-a="v3canvas">${esc(cv ? shortName(cv.name) : 'Полотно')} ▾</button></div>
+  <div class="v3bar"><button class="chip ${V3.inside ? '' : 'on'}" data-a="v3in">${V3.inside ? 'Изнутри' : 'Снаружи'}</button><button class="chip ${V3.night ? 'on' : ''}" data-a="v3night">${V3.night ? I.moon + ' Ночь' : I.sun + ' День'}</button><button class="chip" data-a="v3canvas">${esc(cv ? shortName(cv.name) : 'Полотно')} ▾</button><button class="chip" data-a="v3q">${esc(Q3N[S.settings.q3d || 'auto'])} ▾</button><button class="chip on" data-a="v3photo">📷 Фото-рендер</button></div>
   <p class="sm v3hint">${V3.inside ? 'Один палец — осмотреться. Как будто стоите в комнате.' : 'Один палец — повернуть, два пальца — приблизить или сдвинуть.'} Нажмите на светильник, чтобы узнать, что это.</p>`;
-  const go = () => { if (!window.open3D) return setTimeout(go, 50); try { window.open3D(document.getElementById('v3host'), r, PXC(), { inside: V3.inside, night: V3.night, canvasId: V3.canvasId, models: S.settings.itemModels || {} }, id => { if (id) fxCard(id); }); } catch (err) { console.error(err); document.getElementById('v3host').innerHTML = '<p class="sm" style="padding:20px">3D-вид не открылся на этом телефоне.</p>'; } };
+  const go = () => { if (!window.open3D) return setTimeout(go, 50); try { Promise.resolve(window.open3D(document.getElementById('v3host'), r, PXC(), { inside: V3.inside, night: V3.night, canvasId: V3.canvasId, models: S.settings.itemModels || {}, level: S.settings.q3d || 'auto' }, id => { if (id) fxCard(id); })).catch(err => { console.error(err); const h = document.getElementById('v3host'); if (h) h.innerHTML = '<p class="sm" style="padding:20px">3D-вид не открылся на этом телефоне. Попробуйте качество «Лёгкий».</p>'; }); } catch (err) { console.error(err); document.getElementById('v3host').innerHTML = '<p class="sm" style="padding:20px">3D-вид не открылся на этом телефоне.</p>'; } };
   requestAnimationFrame(go);
 }
 
+// качество 3D и фото-рендер (как в Android)
+const Q3N = { auto: 'Качество: авто', max: 'Максимум', good: 'Хорошо', lite: 'Лёгкий' };
+function q3Sheet() {
+  const cur = S.settings.q3d || 'auto', now = window.level3D ? window.level3D() : null;
+  sheet(`<h3>Качество 3D</h3>${[['auto', 'Авто' + (now ? ' (сейчас: ' + Q3N[now] + ')' : ''), 'Приложение само выбирает по телефону'], ['max', 'Максимум', 'Фото-материалы, мебель, мягкие тени в углах, свечение ламп'], ['good', 'Хорошо', 'Фото-материалы и мебель, без мягких теней в углах'], ['lite', 'Лёгкий', 'Простые материалы — для старых телефонов']].map(([k, t, d]) => `<div class="ch ${cur === k ? 'on' : ''}" data-s="${k}"><span class="rad"></span><span class="col"><span>${esc(t)}</span><span class="sm">${esc(d)}</span></span></div>`).join('')}`, (k, close) => { S.settings.q3d = k; saveLocal(); close(); render(); });
+}
+let photoAbort = null;
+async function photoRender() {
+  if (!window.photo3D) return;
+  const host = document.getElementById('v3host'); if (!host) return;
+  const ov = document.createElement('div'); ov.className = 'v3busy'; ov.innerHTML = `<div class="b">Фото-рендер…</div><div class="v3prog"><i style="width:0%"></i></div><div class="sm v3pt">Готовлю сцену</div><button class="btn t" data-x="1">Отмена</button>`; host.appendChild(ov);
+  photoAbort = new AbortController(); ov.querySelector('[data-x]').onclick = () => photoAbort.abort();
+  try {
+    const res = await window.photo3D({ samples: 300, maxMs: 75000, signal: photoAbort.signal, onProgress: (k, n) => { const i = ov.querySelector('i'); if (i) i.style.width = Math.round(k * 100) + '%'; const t = ov.querySelector('.v3pt'); if (t) t.textContent = n ? 'Готово ' + Math.round(k * 100) + '% · не закрывайте экран' : 'Готовлю сцену'; } });
+    ov.remove(); if (!res) return;
+    const blob = await (await fetch(res.url)).blob(), name = 'potolok-3d-' + new Date().toISOString().slice(0, 10) + '.jpg', file = new File([blob], name, { type: 'image/jpeg' });
+    const m = sheet(`<h3>Фото-рендер готов</h3><img src="${res.url}" style="width:100%;border-radius:12px"><button class="btn p" data-s="share">Отправить клиенту</button><button class="btn o" data-s="save">Сохранить</button><button class="btn t" data-s="close">Закрыть</button>`, async (k, close) => {
+      if (k === 'close') return close();
+      try {
+        if (k === 'share' && navigator.canShare && navigator.canShare({ files: [file] })) await navigator.share({ files: [file], title: 'Потолок — 3D' });
+        else { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
+      } catch (e) { if (e.name !== 'AbortError') toast('Не удалось сохранить картинку'); }
+    });
+  } catch (e) { console.error(e); ov.remove(); toast('Фото-рендер не получился на этом телефоне'); }
+  finally { photoAbort = null; }
+}
 // карточка светильника в 3D: фото, название, размеры, какая модель (как FixtureCard в Android 3.29)
 function fxCard(id) {
   const p = PXC().find(x => x.id === id); if (!p) return;
@@ -375,6 +401,8 @@ document.addEventListener('click', ev => {
   else if (a === 'open3d') { V3.canvasId = null; push({ t: '3d', eid: e.id, rid: r.id }); }
   else if (a === 'v3in') { V3.inside = !V3.inside; render(); }
   else if (a === 'v3night') { V3.night = !V3.night; render(); }
+  else if (a === 'v3q') q3Sheet();
+  else if (a === 'v3photo') photoRender();
   else if (a === 'v3canvas') sheet(`<h3>Полотно для просмотра</h3>${PXC().filter(p => p.category === 'CANVAS').map(p => `<div class="ch ${(V3.canvasId || r.canvasId) === p.id ? 'on' : ''}" data-s="${esc(p.id)}"><span class="rad"></span>${esc(shortName(p.name))}</div>`).join('')}<p class="sm">Меняется только картинка, расчёт комнаты остаётся прежним.</p>`, (k, close) => { V3.canvasId = k; close(); render(); });
   else if (a === 'copyRoom') { const c = JSON.parse(JSON.stringify(r)); c.id = uid(); c.name = r.name + ' (копия)'; e.rooms.push(c); touchEst(e); back(); }
   else if (a === 'delRoom') confirmS('Удалить помещение?', '', 'Да', () => { e.rooms = e.rooms.filter(x => x.id !== r.id); touchEst(e); back(); });

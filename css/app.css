@@ -136,3 +136,8 @@ body.mode3d main{padding-bottom:12px}
 .fxph{width:64px;height:64px;border-radius:10px;background:#edeef0;flex:none;display:flex;align-items:center;justify-content:center;overflow:hidden;font-size:26px;color:#888}
 .fxph img{width:100%;height:100%;object-fit:cover}.fxph span{width:100%;height:100%;display:flex;align-items:center;justify-content:center}
 .fxlist{display:flex;flex-wrap:wrap;gap:6px;max-height:38vh;overflow:auto}
+.v3busy{position:absolute;inset:0;background:rgba(15,18,24,.62);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:20px;text-align:center}
+.v3busy .sm{color:#dfe6ee}
+.v3prog{width:80%;height:8px;border-radius:4px;background:rgba(255,255,255,.25);overflow:hidden}
+.v3prog i{display:block;height:100%;background:#F2B544;transition:width .2s}
+.v3busy .btn{background:#fff}
