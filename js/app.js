@@ -82,10 +82,10 @@ function vEstimates() {
 }
 function newProjectSheet() {
   sheet(`<h3>Новый проект</h3><p class="sm" style="margin:0">Можно заполнить позже.</p>
-  <label class="fld">Имя клиента<input class="in" id="npC" autocomplete="off"></label><label class="fld">Телефон<input class="in" id="npP" type="tel"></label><label class="fld">Адрес объекта<input class="in" id="npA"></label>
+  <label class="fld">Имя клиента<input class="in" id="npC" autocomplete="off"></label><label class="fld">Телефон<input class="in phone" id="npP" type="tel" inputmode="tel" placeholder="+7 (7__) ___-__-__"></label><label class="fld">Адрес объекта<input class="in" id="npA"></label>
   <button class="btn p" data-s="ok">Создать</button><button class="btn t" data-s="x">Отмена</button>`, (k, close, m) => {
     if (k === 'x') return close();
-    const e = fixEstimate({ id: uid(), client: m.querySelector('#npC').value.trim(), phone: m.querySelector('#npP').value.trim(), address: m.querySelector('#npA').value.trim(), status: folder, created: Date.now() });
+    const e = fixEstimate({ id: uid(), client: m.querySelector('#npC').value.trim(), phone: phoneDigits(m.querySelector('#npP').value, true) ? m.querySelector('#npP').value.trim() : '', address: m.querySelector('#npA').value.trim(), status: folder, created: Date.now() });
     S.estimates.unshift(e); touchEst(e); close(); push({ t: 'est', id: e.id });
   });
 }
@@ -102,7 +102,7 @@ function vEstimate(id) {
   hd.innerHTML = HB('Проект', `<button class="stbtn" data-a="status">${esc(st.replace('Ожидают ответа', 'Ожидает').replace('Завершённые', 'Завершён'))} ▾</button>`);
   const area = e.rooms.reduce((a, r) => a + R.area(r), 0), per = e.rooms.reduce((a, r) => a + R.perimeter(r), 0), tot = Calc.total(e, PXC()), paid = (e.payments || []).reduce((a, p) => a + p.amount, 0);
   mn.innerHTML = `<label class="fld">Клиент<input class="in" data-f="client" value="${esc(e.client)}" autocomplete="off"></label>
-  <label class="fld">Телефон<input class="in" data-f="phone" type="tel" value="${esc(e.phone)}"></label>
+  <label class="fld">Телефон<input class="in phone" data-f="phone" type="tel" inputmode="tel" placeholder="+7 (7__) ___-__-__" value="${esc(phoneTxt(e.phone))}"></label>
   <label class="fld">Адрес объекта<input class="in" data-f="address" value="${esc(e.address)}"></label>
   <span class="sm">Создан: ${dateTime(e.created)}</span>
   <h2>Помещения (${e.rooms.length})</h2>` +

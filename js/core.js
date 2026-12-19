@@ -463,3 +463,27 @@ document.addEventListener('input', ev => {
   let k = 0, p = 0; while (p < nv.length && k < before) { if (/[\d,]/.test(nv[p])) k++; p++; }
   try { el.setSelectionRange(p, p); } catch (e) { }
 });
+
+// ---------- телефон клиента: маска +7 (7__) ___-__-__, вводятся только цифры ----------
+const phoneDigits = (s, masked) => {
+  s = String(s || '').trim(); if (masked && s.startsWith('+7')) s = s.slice(2);
+  let d = s.replace(/\D/g, '');
+  if (!masked && d.length === 11 && (d[0] === '7' || d[0] === '8')) d = d.slice(1);
+  else if (d[0] === '8') d = d.slice(1);
+  return d.slice(0, 10);
+};
+const phoneFmtD = d => { if (!d) return ''; let s = '+7 (' + d.slice(0, 3); if (d.length > 3) s += ') ' + d.slice(3, 6); if (d.length > 6) s += '-' + d.slice(6, 8); if (d.length > 8) s += '-' + d.slice(8, 10); return s; };
+/** Для показа сохранённого номера: если это казахстанский номер — в маске, иначе как записан. */
+const phoneTxt = s => { const raw = String(s || ''), d = phoneDigits(raw, raw.trim().startsWith('+7')); return d.length === 10 ? phoneFmtD(d) : raw; };
+document.addEventListener('focusin', ev => { const el = ev.target; if (!el.classList || !el.classList.contains('phone')) return; el._pd = phoneDigits(el.value, el.value.trim().startsWith('+7')); if (!el.value) { el.value = '+7 ('; try { el.setSelectionRange(4, 4); } catch (e) { } } });
+document.addEventListener('focusout', ev => { const el = ev.target; if (el.classList && el.classList.contains('phone') && !phoneDigits(el.value, true)) { el.value = ''; el.dispatchEvent(new Event('input', { bubbles: true })); } });
+document.addEventListener('input', ev => {
+  const el = ev.target; if (!el.classList || !el.classList.contains('phone') || !el.value) return;
+  const v = el.value, pos = el.selectionStart ?? v.length, masked = v.trim().startsWith('+7');
+  let before = phoneDigits(v.slice(0, pos), masked).length, d = phoneDigits(v, masked);
+  // стёрли скобку, пробел или дефис — стираем цифру перед ним
+  if (ev.inputType === 'deleteContentBackward' && el._pd === d && before > 0) { d = d.slice(0, before - 1) + d.slice(before); before--; }
+  const nv = phoneFmtD(d) || (masked ? '+7 (' : ''); el.value = nv; el._pd = d;
+  let p = nv.length; if (before < d.length) { let k = 0; p = 4; while (p < nv.length && k < before) { if (/\d/.test(nv[p])) k++; p++; } }
+  try { el.setSelectionRange(p, p); } catch (e) { }
+}, true);
