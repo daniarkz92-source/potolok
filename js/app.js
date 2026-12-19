@@ -29,6 +29,22 @@ try {
     if (old) { const d = JSON.parse(old); S.prices = mergePrices(d.prices || []); S.settings = { ...S.settings, ...(d.settings || {}) }; S.estimates = (d.estimates || []).map(fixEstimate); saveLocal(); }
   }
 } catch (e) { console.warn(e); }
+// демо-проект «Квартира, пример» (как Demo.kt в Android): только при первом открытии, после удаления не возвращается
+const DEMO_ID = 'demo-kvartira';
+function demoEstimate() {
+  const room = (name, w, h, o) => Object.assign(newRoom(name), { useShape: true, shape: Geo.rect(w, h), length: w, width: h }, o);
+  const pts = (xs, ys, id) => xs.flatMap(x => ys.map(y => ({ id, x, y })));
+  const hall = room('Зал', 5, 4, { canvasId: 'c_gloss', profileId: 'pr_float', wallCurtains: [null, null, { id: 'ct_pk_alu' }, null],
+    tracks: [{ trackId: 'l_track', pts: [{ x: 1.2, y: 3.3 }, { x: 3.8, y: 3.3 }], closed: false, lampId: 'l_cup', lamps: 5 }], planX: 0, planY: 0, planPlaced: true });
+  withLights(hall, [{ id: 'l_chandelier', x: 2.5, y: 1.8 }].concat(pts([0.8, 4.2], [0.8, 2.8], 'l_spot')), S.prices);
+  const bed = room('Спальня', 4, 3.5, { canvasId: 'c_satin', profileId: 'pr_shadow', wallCurtains: [null, null, { id: 'ct_euro' }, null], planX: 5, planY: 0, planPlaced: true });
+  withLights(bed, [{ id: 'l_chandelier', x: 2, y: 1.75 }].concat(pts([0.7, 3.3], [0.7, 1.75, 2.8], 'l_spot_led')), S.prices);
+  const kit = room('Кухня', 3.6, 3, { canvasId: 'c_matte', profileId: 'pr_std', insertId: 'in_white',
+    tracks: [{ trackId: 'l_track_surf', pts: [{ x: 0.6, y: 0.6 }, { x: 3, y: 0.6 }], closed: false, lampId: 'l_linear', lamps: 2 }], planX: 0, planY: 4, planPlaced: true });
+  withLights(kit, [{ id: 'e_vent', x: 1.8, y: 0.35 }].concat(pts([0.9, 2.7], [1.6, 2.4], 'l_spot')), S.prices);
+  return fixEstimate({ id: DEMO_ID, client: 'Квартира, пример', phone: '+7 (701) 000-00-00', address: 'Астана, пример', rooms: [hall, bed, kit] });
+}
+if (!S.settings.demoShown) { if (!S.estimates.length) S.estimates.push(demoEstimate()); S.settings.demoShown = true; saveLocal(); }
 function saveLocal() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast('Не удалось сохранить: память телефона заполнена'); } }
 
 // ---------- навигация ----------
@@ -101,7 +117,7 @@ function vEstimate(id) {
   const st = FOLDERS.find(f => f[0] === (e.status || 'wait'))[1];
   hd.innerHTML = HB('Проект', `<button class="stbtn" data-a="status">${esc(st.replace('Ожидают ответа', 'Ожидает').replace('Завершённые', 'Завершён'))} ▾</button>`);
   const area = e.rooms.reduce((a, r) => a + R.area(r), 0), per = e.rooms.reduce((a, r) => a + R.perimeter(r), 0), tot = Calc.total(e, PXC()), paid = (e.payments || []).reduce((a, p) => a + p.amount, 0);
-  mn.innerHTML = `<label class="fld">Клиент<input class="in" data-f="client" value="${esc(e.client)}" autocomplete="off"></label>
+  mn.innerHTML = (e.id === DEMO_ID ? `<div class="card col demo" style="gap:6px;background:#FFF3D6"><span class="b">Это пример проекта</span><span class="sm">Откройте комнаты: чертёж, софиты, трек, подшторник, 3D днём и ночью, смета и PDF для клиента. Так будут выглядеть ваши проекты.</span><button class="btn o" data-a="delDemo">Удалить пример</button></div>` : '') + `<label class="fld">Клиент<input class="in" data-f="client" value="${esc(e.client)}" autocomplete="off"></label>
   <label class="fld">Телефон<input class="in phone" data-f="phone" type="tel" inputmode="tel" placeholder="+7 (7__) ___-__-__" value="${esc(phoneTxt(e.phone))}"></label>
   <label class="fld">Адрес объекта<input class="in" data-f="address" value="${esc(e.address)}"></label>
   <span class="sm">Создан: ${dateTime(e.created)}</span>
@@ -258,35 +274,55 @@ function vSettings() {
   <label class="fld">Название компании / мастер<input class="in" data-set="company" value="${esc(s.company)}"></label>
   <label class="fld">Ваш телефон<input class="in" data-set="companyPhone" type="tel" value="${esc(s.companyPhone)}"></label>
   <label class="fld">Валюта<input class="in" data-set="currency" value="${esc(s.currency)}"></label></div>
-  <div class="card col" style="gap:8px"><span class="b">Резервная копия</span><span class="sm">Все проекты и цены хранятся только на этом телефоне. Если телефон потеряется или сломается, проекты можно будет загрузить из копии. Отправьте её себе в WhatsApp, Telegram или на почту.</span>
+  <div class="card col" style="gap:8px"><span class="b">Сохранить всё в файл</span><span class="sm">Все проекты, цены, магазины, настройки и фото своих примеров хранятся только на этом телефоне. Сохраните их в один файл и отправьте себе в WhatsApp, Telegram, на почту или в «Файлы». Если телефон потеряется или Safari очистится, всё можно будет загрузить из этого файла на этом или другом телефоне.</span>
   ${s.lastBackup ? `<span class="sm">Последняя копия: ${dateTime(s.lastBackup)}</span>` : ''}
-  <button class="btn t" data-a="backup">${I.share}Сохранить копию</button><label class="btn o" style="cursor:pointer">Загрузить копию<input type="file" id="restoreFile" accept=".json,application/json" hidden></label></div>
+  <button class="btn t" data-a="backup">${I.share}Сохранить всё в файл</button><label class="btn o" style="cursor:pointer">Загрузить из файла<input type="file" id="restoreFile" accept=".json,application/json" hidden></label></div>
   <div class="card col" style="gap:8px"><span class="b">Суммы</span><label class="chk"><input type="checkbox" data-a="toggleSums" ${s.hideSums ? 'checked' : ''}>Скрыть суммы звёздочками</label><span class="sm">Удобно, когда клиент смотрит в телефон. Нажатие на любую сумму тоже прячет и показывает их.</span></div>
   ${secSettingsHtml()}
   <div class="card col" style="gap:8px"><span class="b">Лицензия</span>${licText()}<button class="btn t" data-a="enterCode">Ввести код</button></div>
   <p class="sm" style="text-align:center">Потолок для iPhone · версия ${APP_VERSION}</p>`;
 }
+// фото из IndexedDB (свои примеры, фото светильников) — внутри файла копии, base64
+const blobToData = b => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => no(r.error); r.readAsDataURL(b); });
+const photoIds = d => [...new Set([...(d.myExamples || []).flatMap(m => m.photos || []), ...Object.values((d.settings || {}).itemPhotos || {})])];
 async function doBackup() {
-  const name = 'potolok-' + new Date().toISOString().slice(0, 10) + '.json', blob = new Blob([JSON.stringify({ potolok: 2, ...S })], { type: 'application/json' }), file = new File([blob], name, { type: 'application/json' });
+  toast('Готовлю файл…');
+  const photos = {};
+  for (const id of photoIds(S)) { try { const b = await PhotoDB.get(id); if (b) photos[id] = await blobToData(b); } catch (e) { } }
+  const name = 'potolok-' + new Date().toISOString().slice(0, 10) + '.json', blob = new Blob([JSON.stringify({ potolok: 3, ...S, photos })], { type: 'application/json' }), file = new File([blob], name, { type: 'application/json' });
   try {
     if (navigator.canShare && navigator.canShare({ files: [file] })) await navigator.share({ files: [file], title: 'Копия «Потолок»' });
     else { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
     S.settings.lastBackup = Date.now(); saveLocal(); render();
-  } catch (e) { if (e.name !== 'AbortError') toast('Не удалось сохранить копию'); }
+  } catch (e) { if (e.name !== 'AbortError') toast('Не удалось сохранить файл'); }
 }
+async function putPhotos(d, ids) { let n = 0; for (const id of ids) { const u = (d.photos || {})[id]; if (!u) continue; try { await PhotoDB.put(id, await (await fetch(u)).blob()); n++; } catch (e) { } } return n; }
 function restoreFrom(file) {
   const fr = new FileReader();
   fr.onload = () => {
     try {
       const d = JSON.parse(fr.result); if (!Array.isArray(d.estimates)) throw 0;
-      sheet(`<h3>Загрузить копию</h3><p class="sm" style="margin:0">В копии проектов: ${d.estimates.length}.</p><button class="btn p" data-s="rep">Заменить всё</button><button class="btn t" data-s="add">Добавить к моим</button><button class="btn t" data-s="x">Отмена</button>`, (k, close) => {
+      const np = Object.keys(d.photos || {}).length;
+      sheet(`<h3>Загрузить из файла?</h3><p class="sm" style="margin:0">В файле проектов: ${d.estimates.length}${(d.shops || []).length ? `, магазинов: ${d.shops.length}` : ''}${np ? `, фото: ${np}` : ''}.</p><p class="sm" style="margin:0">«Заменить всё» — в телефоне будет ровно то, что в файле: проекты, цены, магазины, настройки, свои примеры. «Добавить к моим» — ваши данные останутся, из файла добавится то, чего у вас нет.</p><button class="btn p" data-s="rep">Заменить всё</button><button class="btn t" data-s="add">Добавить к моим</button><button class="btn t" data-s="x">Отмена</button>`, async (k, close) => {
         close(); if (k === 'x') return;
-        const ests = d.estimates.map(fixEstimate);
-        if (k === 'rep') { S.prices = mergePrices(d.prices || S.prices); S.settings = { ...S.settings, ...(d.settings || {}) }; S.estimates = ests; }
-        else { const have = new Set(S.estimates.map(e => e.id)); S.estimates = S.estimates.concat(ests.filter(e => !have.has(e.id))); }
-        saveLocal(); render(); toast('Копия загружена');
+        const ests = d.estimates.map(fixEstimate), ds = d.settings || {};
+        if (k === 'rep') {
+          const old = photoIds(S);
+          S.prices = mergePrices(d.prices || S.prices); S.settings = { ...S.settings, ...ds, lang: S.settings.lang, lastBackup: S.settings.lastBackup }; S.estimates = ests;
+          S.shops = d.shops || []; S.myExamples = d.myExamples || [];
+          await putPhotos(d, photoIds(d));
+          const keep = new Set(photoIds(S)); old.filter(id => !keep.has(id)).forEach(id => PhotoDB.del(id));
+        } else {
+          const have = new Set(S.estimates.map(e => e.id)); S.estimates = S.estimates.concat(ests.filter(e => !have.has(e.id)));
+          const hs = new Set((S.shops || []).map(x => x.id)); S.shops = (S.shops || []).concat((d.shops || []).filter(x => !hs.has(x.id)));
+          const hm = new Set((S.myExamples || []).map(x => x.id)), addEx = (d.myExamples || []).filter(x => !hm.has(x.id)); S.myExamples = (S.myExamples || []).concat(addEx);
+          const st = S.settings, addPh = {}; Object.entries(ds.itemPhotos || {}).forEach(([i, p]) => { if (!(st.itemPhotos || {})[i]) addPh[i] = p; });
+          st.itemPhotos = { ...(st.itemPhotos || {}), ...addPh }; st.itemModels = { ...(ds.itemModels || {}), ...(st.itemModels || {}) };
+          await putPhotos(d, [...addEx.flatMap(m => m.photos || []), ...Object.values(addPh)]);
+        }
+        PhotoDB.urls.clear(); saveLocal(); render(); toast('Загружено из файла');
       });
-    } catch (_) { toast('Это не похоже на копию «Потолок»'); }
+    } catch (_) { toast('Это не похоже на файл «Потолок»'); }
   };
   fr.readAsText(file);
 }
@@ -326,6 +362,7 @@ document.addEventListener('click', ev => {
   else if (a === 'delEst') confirmS('Удалить проект?', 'Проект удалится без возможности отменить.', 'Да', () => { S.estimates = S.estimates.filter(x => x.id !== e.id); saveLocal(); back(); });
   else if (a === 'addRoom') roomTypeSheet(e);
   else if (a === 'addPay') paySheet(e);
+  else if (a === 'delDemo') { S.estimates = S.estimates.filter(x => x.id !== DEMO_ID); saveLocal(); back(); }
   else if (a === 'openPlan') openPlan(e.id, r.id);
   else if (a === 'openApt') openApartment(e.id);
   else if (['goods', 'goodsP', 'shopSel', 'shopCmp', 'shopOrder'].includes(a)) shopAction(a, e);
