@@ -18,6 +18,61 @@ function boxAlong(a, b, w, h, y, mat) {
 }
 const lamp = (k) => new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: new THREE.Color(0xfff1d0), emissiveIntensity: k });
 
+// ---------- светильники (модели из fixtures3d.js, как в Android 3.29) ----------
+// Модель: x, y по потолку, z вниз отрицательный → в three.js (x, z, y).
+const MATC = new Map();
+function fxMat(color, m, night, lc) {
+  const k = color + '|' + m + '|' + night + '|' + lc; if (MATC.has(k)) return MATC.get(k);
+  let mt;
+  if (m === 'EMIT') mt = new THREE.MeshStandardMaterial({ color, emissive: new THREE.Color(lc), emissiveIntensity: night ? 2.4 : 0.5, roughness: 0.4, side: THREE.DoubleSide });
+  else if (m === 'METAL') mt = new THREE.MeshStandardMaterial({ color, metalness: 0.45, roughness: 0.3, side: THREE.DoubleSide });
+  else if (m === 'GLASS') mt = new THREE.MeshStandardMaterial({ color, transparent: true, opacity: 0.55, roughness: 0.08, emissive: new THREE.Color(lc), emissiveIntensity: night ? 0.5 : 0.05, side: THREE.DoubleSide, depthWrite: false });
+  else if (m === 'FABRIC') mt = new THREE.MeshStandardMaterial({ color, roughness: 1, emissive: new THREE.Color(lc), emissiveIntensity: night ? 0.7 : 0, side: THREE.DoubleSide });
+  else mt = new THREE.MeshStandardMaterial({ color, roughness: 0.55, side: THREE.DoubleSide });
+  MATC.set(k, mt); return mt;
+}
+const UNIT_BALL = new THREE.SphereGeometry(1, 14, 10), UNIT_ROD = new THREE.CylinderGeometry(1, 1, 1, 10, 1);
+const UP = new THREE.Vector3(0, 1, 0);
+const lin = c => Math.pow(c / 255, 2.2);
+const tv = (q, s) => new THREE.Vector3(q[0] * s, q[2] * s, q[1] * s);
+function fixture(g, key, par, night, lc) {
+  const md = Fx3D.mesh(key);
+  if (md.ph) {
+    // сначала простая модель, затем настоящая из файла (если загрузилась)
+    Fx3D.loadPH(key).then(ph => {
+      if (!ph) return fixture(g, 'c_classic', par, night, lc);
+      const s = par.diam ? par.diam / ph.diam : 1, body = par.body;
+      const groups = new Map();
+      for (let i = 0; i < ph.tri.length / 3; i++) {
+        const m = ph.MATS[ph.mat[i]]; if (!groups.has(m)) groups.set(m, { p: [], c: [] }); const G = groups.get(m);
+        for (let k = 0; k < 3; k++) { const vi = ph.tri[i * 3 + k]; G.p.push(ph.pos[vi * 3] * s, ph.pos[vi * 3 + 2] * s, ph.pos[vi * 3 + 1] * s); G.c.push(lin(ph.col[i * 3]), lin(ph.col[i * 3 + 1]), lin(ph.col[i * 3 + 2])); }
+      }
+      groups.forEach((G, m) => {
+        const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(G.p, 3));
+        const cols = new THREE.Float32BufferAttribute(G.c, 3); geo.setAttribute('color', cols); geo.computeVertexNormals();
+        const base = fxMat(0xffffff, m, night, lc).clone(); base.vertexColors = true; if (body != null && m === 'METAL') { base.vertexColors = false; base.color = new THREE.Color(body); }
+        g.add(new THREE.Mesh(geo, base));
+      });
+    });
+    return;
+  }
+  const s = par.diam ? par.diam / md.d0 : 1, body = par.body ?? md.body;
+  const byMat = new Map(); // грани одного цвета и материала — одной сеткой
+  md.prims.forEach(pr => {
+    const color = pr.c ?? body, mat = fxMat(color, pr.m, night, lc);
+    if (pr.f) {
+      const k = color + '|' + pr.m; if (!byMat.has(k)) byMat.set(k, { mat, p: [] }); const P = byMat.get(k).p, v0 = tv(pr.f[0], s);
+      for (let i = 1; i + 1 < pr.f.length; i++) { const v1 = tv(pr.f[i], s), v2 = tv(pr.f[i + 1], s); P.push(v0.x, v0.y, v0.z, v1.x, v1.y, v1.z, v2.x, v2.y, v2.z); }
+    } else if (pr.b) {
+      const m = new THREE.Mesh(UNIT_BALL, mat), r = pr.b[1] * s; m.scale.set(r, r, r); m.position.copy(tv(pr.b[0], s)); g.add(m);
+    } else if (pr.r) {
+      const a = tv(pr.r[0], s), b = tv(pr.r[1], s), d = b.clone().sub(a), len = d.length(); if (len < 1e-6) return;
+      const m = new THREE.Mesh(UNIT_ROD, mat), r = Math.max(0.002, pr.r[2] * s / 2); m.scale.set(r, len, r); m.position.copy(a).addScaledVector(d, 0.5); m.quaternion.setFromUnitVectors(UP, d.normalize()); g.add(m);
+    }
+  });
+  byMat.forEach(({ mat, p }) => { const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); geo.computeVertexNormals(); g.add(new THREE.Mesh(geo, mat)); });
+}
+
 function build(room, prices, opts) {
   const by = Object.fromEntries(prices.map(p => [p.id, p])), shape = room.shape, n = shape.length, night = opts.night;
   const scene = new THREE.Scene(); scene.background = new THREE.Color(night ? 0x0b0d12 : 0xdfe6ee);
@@ -58,25 +113,14 @@ function build(room, prices, opts) {
     else scene.add(boxAlong(ia, ib, 0.03, 0.035, H - 0.018, new THREE.MeshStandardMaterial({ color: look === 'BAGUETTE_INSERT' ? 0xf2f2f2 : 0xffffff, roughness: 0.6 })));
   }
   // точки на потолке
-  const nightLights = []; const addGlow = (x, z, power) => { if (night) nightLights.push([x, z, power]); };
+  const nightLights = []; const addGlow = (x, z, power, c) => { if (night && power > 0) nightLights.push([x, z, power, c]); };
   room.lights.forEach(l => {
-    const p = by[l.id]; if (!p) return; const look = p.look, x = l.x, z = l.y; let g = new THREE.Group();
-    if (look === 'VENT') { const r = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.012, 8, 32), new THREE.MeshStandardMaterial({ color: 0x111111 })); r.rotation.x = Math.PI / 2; g.add(r); }
-    else if (look === 'CHANDELIER') {
-      const brass = new THREE.MeshStandardMaterial({ color: 0xb08d57, metalness: 0.7, roughness: 0.35 });
-      const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.5), brass); stem.position.y = -0.25; g.add(stem);
-      const hub = new THREE.Mesh(new THREE.SphereGeometry(0.05, 16, 12), brass); hub.position.y = -0.5; g.add(hub);
-      for (let k = 0; k < 6; k++) { const a = k * Math.PI / 3, arm = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.3), brass); arm.rotation.z = Math.PI / 2; arm.rotation.y = -a; arm.position.set(Math.cos(a) * 0.15, -0.5, Math.sin(a) * 0.15); g.add(arm);
-        const sh = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, 0.1, 16, 1, true), new THREE.MeshStandardMaterial({ color: 0xfff6e0, emissive: new THREE.Color(0xffe2a8), emissiveIntensity: night ? 1.6 : 0.25, side: THREE.DoubleSide })); sh.position.set(Math.cos(a) * 0.3, -0.45, Math.sin(a) * 0.3); g.add(sh); }
-      addGlow(x, z, 3);
-    } else {
-      const ringC = look === 'BH10' ? 0xffffff : 0xd8d8d8, rr = look === 'BH10' ? 0.06 : 0.045;
-      const one = (dx) => {
-        if (look === 'SPOT_SQUARE') { const r = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.01, 0.09), new THREE.MeshStandardMaterial({ color: ringC })); r.position.set(dx, -0.005, 0); g.add(r); const e = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.012, 0.06), lamp(night ? 3 : 0.6)); e.position.set(dx, -0.006, 0); g.add(e); }
-        else { const r = new THREE.Mesh(new THREE.CylinderGeometry(rr, rr, 0.01, 24), new THREE.MeshStandardMaterial({ color: ringC })); r.position.set(dx, -0.005, 0); g.add(r); const e = new THREE.Mesh(new THREE.CylinderGeometry(rr * 0.6, rr * 0.6, 0.012, 24), lamp(night ? 3 : 0.6)); e.position.set(dx, -0.006, 0); g.add(e); }
-      };
-      if (look === 'SPOT_DOUBLE') { one(-0.05); one(0.05); } else one(0);
-      addGlow(x, z, 1);
+    const p = by[l.id]; if (!p) return; const x = l.x, z = l.y; let g = new THREE.Group();
+    if (p.look === 'VENT') { const r = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.012, 8, 32), new THREE.MeshStandardMaterial({ color: 0x111111 })); r.rotation.x = Math.PI / 2; g.add(r); addGlow(x, z, 0); }
+    else {
+      const par = Fx3D.params(p), key = Fx3D.pick(p, (opts.models || {})[p.id]), lc = Fx3D.lightColor(par.kelvin), ch = Fx3D.isChandelier(p);
+      fixture(g, key, par, night, lc);
+      addGlow(x, z, ch ? 3 : 1, lc);
     }
     g.position.set(x, H, z); g.userData.id = p.id; scene.add(g); picks.push(g);
   });
@@ -122,7 +166,7 @@ function build(room, prices, opts) {
   // ночью — несколько настоящих источников света (не больше 10, чтобы iPhone не тормозил)
   if (night) {
     const L = nightLights.slice().sort((p, q) => q[2] - p[2]).slice(0, 10), tot = nightLights.reduce((s2, q) => s2 + q[2], 0) || 1;
-    L.forEach(([x, z, pw]) => { const pl = new THREE.PointLight(0xffe2b0, 2.2 * Math.min(3, pw) * Math.max(1, nightLights.length / L.length) * 0.7, 6, 1.6); pl.position.set(x, H - 0.25, z); scene.add(pl); });
+    L.forEach(([x, z, pw, c]) => { const pl = new THREE.PointLight(c ?? 0xffe2b0, 2.2 * Math.min(3, pw) * Math.max(1, nightLights.length / L.length) * 0.7, 6, 1.6); pl.position.set(x, H - 0.25, z); scene.add(pl); });
     if (tot < 0.5) scene.add(new THREE.AmbientLight(0xffffff, 0.15));
   }
   return { scene, picks, walls };
@@ -164,6 +208,6 @@ export function open3D(host, room, prices, opts, onPick) {
     const hit = ray.intersectObjects(picks, true)[0]; let o = hit && hit.object; while (o && !o.userData.id) o = o.parent; onPick && onPick(o ? o.userData.id : null);
   });
   const ro = new ResizeObserver(() => { const w = host.clientWidth, h = host.clientHeight; if (!w || !h) return; renderer.setSize(w, h); cam.aspect = w / h; cam.updateProjectionMatrix(); }); ro.observe(host);
-  ctx = { stop() { alive = false; cancelAnimationFrame(raf); ro.disconnect(); controls.dispose(); renderer.dispose(); scene.traverse(o => { o.geometry && o.geometry.dispose(); }); } };
+  ctx = { stop() { alive = false; cancelAnimationFrame(raf); ro.disconnect(); controls.dispose(); renderer.dispose(); scene.traverse(o => { o.geometry && o.geometry !== UNIT_BALL && o.geometry !== UNIT_ROD && o.geometry.dispose(); }); } };
 }
 export function close3D() { if (ctx) { ctx.stop(); ctx = null; } }

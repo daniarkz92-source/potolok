@@ -179,8 +179,29 @@ function v3D(eid, rid) {
   mn.innerHTML = `<div class="v3host" id="v3host"></div>
   <div class="v3bar"><button class="chip ${V3.inside ? '' : 'on'}" data-a="v3in">${V3.inside ? 'Изнутри' : 'Снаружи'}</button><button class="chip ${V3.night ? 'on' : ''}" data-a="v3night">${V3.night ? I.moon + ' Ночь' : I.sun + ' День'}</button><button class="chip" data-a="v3canvas">${esc(cv ? shortName(cv.name) : 'Полотно')} ▾</button></div>
   <p class="sm v3hint">${V3.inside ? 'Один палец — осмотреться. Как будто стоите в комнате.' : 'Один палец — повернуть, два пальца — приблизить или сдвинуть.'} Нажмите на светильник, чтобы узнать, что это.</p>`;
-  const go = () => { if (!window.open3D) return setTimeout(go, 50); try { window.open3D(document.getElementById('v3host'), r, PXC(), { inside: V3.inside, night: V3.night, canvasId: V3.canvasId }, id => { if (id) { const p = PXC().find(x => x.id === id); p && toast(p.name); } }); } catch (err) { console.error(err); document.getElementById('v3host').innerHTML = '<p class="sm" style="padding:20px">3D-вид не открылся на этом телефоне.</p>'; } };
+  const go = () => { if (!window.open3D) return setTimeout(go, 50); try { window.open3D(document.getElementById('v3host'), r, PXC(), { inside: V3.inside, night: V3.night, canvasId: V3.canvasId, models: S.settings.itemModels || {} }, id => { if (id) fxCard(id); }); } catch (err) { console.error(err); document.getElementById('v3host').innerHTML = '<p class="sm" style="padding:20px">3D-вид не открылся на этом телефоне.</p>'; } };
   requestAnimationFrame(go);
+}
+
+// карточка светильника в 3D: фото, название, размеры, какая модель (как FixtureCard в Android 3.29)
+function fxCard(id) {
+  const p = PXC().find(x => x.id === id); if (!p) return;
+  if (p.look === 'VENT' || typeof Fx3D === 'undefined') return toast(p.name);
+  const st = S.settings, ov = (st.itemModels || {})[id], ch = Fx3D.isChandelier(p), cur = Fx3D.info(Fx3D.pick(p, ov)), ph = (st.itemPhotos || {})[id], f = Fx3D.facts(p);
+  sheet(`<div class="fxrow"><div class="fxph">${ph ? `<img data-ph="${ph}" data-view="1" alt="">` : `<span data-s="photo">＋</span>`}</div><div style="flex:1;min-width:0"><b class="fxname">${esc(p.name)}</b>${f ? `<div class="sm fxfacts">${esc(f)}</div>` : ''}</div></div>
+    <div class="sm" style="margin:4px 0 2px">Модель в 3D: <b class="fxcur">${esc(cur ? cur.ru : '')}</b></div>
+    <div class="fxlist"><button class="chip ${!ov ? 'on' : ''}" data-s="m:">Авто (по названию)</button>${Fx3D.models.filter(m => m.chandelier === ch).map(m => `<button class="chip ${ov === m.key ? 'on' : ''}" data-s="m:${m.key}">${esc(m.ru)}</button>`).join('')}</div>
+    <button class="btn t" data-s="photo">${ph ? '↺ Другое фото' : '＋ Добавить фото'}</button>${p.link ? `<a class="btn t" href="${esc(p.link)}" target="_blank" rel="noopener">🔗 Открыть на сайте магазина</a>` : ''}<button class="btn t" data-s="x">Закрыть</button>`,
+  (k, close) => {
+    if (k === 'x') return close();
+    if (k.startsWith('m:')) { const key = k.slice(2); st.itemModels = { ...(st.itemModels || {}) }; if (key) st.itemModels[id] = key; else delete st.itemModels[id]; saveLocal(); close(); render(); return; }
+    if (k === 'photo') {
+      const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*';
+      inp.onchange = async () => { const fl = inp.files && inp.files[0]; if (!fl) return; try { const b = await shrinkPhoto(fl), pid = 'it' + uid(); await PhotoDB.put(pid, b); const old = (st.itemPhotos || {})[id]; st.itemPhotos = { ...(st.itemPhotos || {}), [id]: pid }; saveLocal(); if (old) PhotoDB.del(old); close(); fxCard(id); } catch (e) { toast('Фото не загрузилось'); } };
+      inp.click();
+    }
+  });
+  fillPhotos();
 }
 
 // ---------- примеры ----------

@@ -218,14 +218,20 @@ function peApplyDim(sd, v) {
   const j = PE.selTrack; if (j >= 0) { const moved = Tracks.shift(PE.tr[j], ux * mv, uy * mv); if (Tracks.fitsT(PE.pts, moved)) { const tr = PE.tr.slice(); tr[j] = moved; peSet({ tr }); } }
 }
 const placeable = () => PXC().filter(Lights.placeable);
+// софиты, люстры и вытяжки — отдельные вкладки (1, 4, 5)
+const isLightMode = m => m === 1 || m === 4 || m === 5;
+const lightItems = m => placeable().filter(p => m === 4 ? p.look === 'CHANDELIER' : m === 5 ? p.look === 'VENT' : p.look !== 'CHANDELIER' && p.look !== 'VENT');
+const lookOfId = id => PXC().find(p => p.id === id)?.look;
+const ltCount = m => PE.lt.filter(l => { const lk = lookOfId(l.id); return m === 4 ? lk === 'CHANDELIER' : m === 5 ? lk === 'VENT' : lk !== 'CHANDELIER' && lk !== 'VENT'; }).length;
+const LM = { 1: ['Софиты', 'софит', 'Ставлю'], 4: ['Люстры', 'люстру', 'Ставлю'], 5: ['Вытяжки', 'вытяжку', 'Ставлю'] };
 const trackItems = () => PXC().filter(p => Tracks.isTrack(p) && !p.offPlan);
 const lampItems = () => PXC().filter(p => Tracks.isLamp(p) && !p.offPlan);
 const curtainItems = () => PXC().filter(p => p.category === 'CURTAIN' && !p.offPlan);
-const curType = m => m === 1 ? PE.lightType : m === 3 ? PE.curtainType : PE.trackType;
+const curType = m => isLightMode(m) ? PE.lightType : m === 3 ? PE.curtainType : PE.trackType;
 function ensureType(m) {
   const cur = curType(m); if (cur) return cur;
-  const list = m === 1 ? placeable() : m === 3 ? curtainItems() : trackItems(); const id = list[0]?.id || null;
-  if (m === 1) PE.lightType = id; else if (m === 3) PE.curtainType = id; else PE.trackType = id; return id;
+  const list = isLightMode(m) ? lightItems(m) : m === 3 ? curtainItems() : trackItems(); const id = list[0]?.id || null;
+  if (isLightMode(m)) PE.lightType = id; else if (m === 3) PE.curtainType = id; else PE.trackType = id; return id;
 }
 
 // ---------- экран ----------
@@ -289,9 +295,9 @@ function peOverlay() {
   const o = document.getElementById('povl'); if (!o) return;
   const pts = PE.pts, m = PE.mode;
   let html = '';
-  if (!PE.drawing && m >= 1 && m <= 3) {
+  if (!PE.drawing && m >= 1 && m <= 5) {
     const id = curType(m), it = PXC().find(p => p.id === id);
-    html += `<div class="placing"><span>${m === 1 ? 'Ставлю' : 'Рисую'}: <b>${esc(it ? shortName(it.name) : 'выберите вид ▾')}</b></span><button data-pa="modeOff" aria-label="Выключить режим">✕</button></div>`;
+    html += `<div class="placing"><span class="tap" data-pa="typeSheet">${isLightMode(m) ? 'Ставлю' : 'Рисую'}: <b>${esc(it ? shortName(it.name) : 'выберите вид')} ▾</b></span><button data-pa="modeOff" aria-label="Выключить режим">✕</button></div>`;
   }
   if (!PE.drawing && pts.length >= 3 && PE.newCorner < 0) html += `<div class="stat">S (площадь) = ${num(Geo.round(Geo.area(pts)))} м²<br>P (периметр) = ${num(Geo.round(Geo.lens(pts, PE.wl).reduce((a, b) => a + b, 0)))} м</div>`;
   if (PE.newCorner >= 0) html += `<div class="hintb">Тяните жёлтый угол пальцем</div>`;
@@ -332,9 +338,9 @@ function peControls() {
   const chip = (m, t) => `<button class="chip mode ${PE.mode === m ? 'amber' : ''}" data-mode="${m}">${t}</button>`;
   let panel = '';
   const opt = (list, sel, none) => (none ? `<option value="">${none}</option>` : '') + list.map(p => `<option value="${esc(p.id)}" ${p.id === sel ? 'selected' : ''}>${p.shop ? '🟠 ' : ''}${esc(shortName(p.name))}</option>`).join('') + SHOP_OPT();
-  if (PE.mode === 1) {
+  if (isLightMode(PE.mode)) {
     const n = PE.lightType ? PE.lt.filter(l => l.id === PE.lightType).length : 0;
-    panel = `<div class="row" style="gap:6px"><label class="selwrap f1"><select id="lightPick">${opt(placeable(), PE.lightType, 'Не выбрано — выберите вид')}</select></label>
+    panel = `<div class="row" style="gap:6px"><label class="selwrap f1"><select id="lightPick">${opt(lightItems(PE.mode), PE.lightType, 'Не выбрано — выберите вид')}</select></label>
       ${PE.lightType ? `<button class="qb" data-pa="cntMinus">−</button><b style="min-width:24px;text-align:center">${n}</b><button class="qb" data-pa="cntPlus">+</button>` : ''}</div>
       <p class="sm" style="margin:0">Выберите вид и нажимайте по чертежу — софит встанет туда. Нажмите на софит, чтобы выбрать: его можно двигать пальцем, вписать размер или удалить. Кнопки − / + расставляют выбранный вид ровно по комнате.</p>`;
   } else if (PE.mode === 2) {
@@ -352,7 +358,7 @@ function peControls() {
       <div class="row" style="gap:6px;flex-wrap:wrap"><span class="sm">Профиль на все стены:</span>${PXC().filter(p => p.category === 'PROFILE').map(p => `<button class="chip" data-allprof="${esc(p.id)}"><span class="dot" style="background:${styleOf(PXC(), p.id).color};width:12px;height:12px;display:inline-block;border-radius:50%;margin-right:4px"></span>${esc(shortName(p.name))}</button>`).join('')}</div>`;
   }
   c.innerHTML = bar + `<button class="chip ${PE.allRulers ? 'on' : ''}" data-pa="allRulers" style="align-self:flex-start">${PE.allRulers ? '✓ ' : ''}Показать все размеры</button>
-    <div class="chips">${chip(0, 'Стены')}${chip(1, `Софиты (${PE.lt.length})`)}${chip(2, `Треки и линии (${nT})`)}${chip(3, `Подшторник (${nC})`)}</div>
+    <div class="chips">${chip(0, 'Стены')}${chip(1, `Софиты (${ltCount(1)})`)}${chip(4, `Люстры (${ltCount(4)})`)}${chip(5, `Вытяжки (${ltCount(5)})`)}${chip(2, `Треки и линии (${nT})`)}${chip(3, `Подшторник (${nC})`)}</div>
     <div class="card col" style="gap:8px">${panel}</div><button class="btn t" data-pa="open3d" style="display:none">3D</button>`;
 }
 
@@ -363,6 +369,7 @@ function planAction(a, el) {
   if (a === 'undo') return peUndo();
   if (a === 'dropPt') { PE.pts = pts.slice(0, -1); return peRender(); }
   if (a === 'closeShape') return peClose();
+  if (a === 'typeSheet') return typeSheet(PE.mode);
   if (a === 'modeOff') { PE.mode = 0; PE.selLight = -1; return peRender(); }
   if (a === 'align') { const sc = peAligned(); return peSet({ pts: sc[0], lt: sc[1], tr: sc[2] }); }
   if (a === 'allRulers') { PE.allRulers = !PE.allRulers; return peRender(); }
@@ -410,6 +417,17 @@ function curtainSheet(i) {
 }
 const SHOP_OPT = () => shopsList().length ? `<option value="__shop">＋ Товары ${Shops.selOf(est(PE.eid)) ? '«' + esc(Shops.selOf(est(PE.eid)).name) + '»' : 'магазинов'}…</option>` : '';
 const SHOP_PICK = { lightPick: ['SPOT'], trackPick: ['TRACK', 'LINE'], lampPick: ['LAMP'], curtainPick: ['CURTAIN'], wallProf: ['PROFILE'], lightSelType: ['SPOT'] };
+function typeSheet(m) {
+  const list = isLightMode(m) ? lightItems(m) : m === 3 ? curtainItems() : trackItems(), cur = curType(m);
+  const cnt = id => isLightMode(m) ? PE.lt.filter(l => l.id === id).length : PE.tr.filter(t => t.trackId === id).length;
+  const title = isLightMode(m) ? (m === 1 ? 'Какой софит ставить?' : m === 4 ? 'Какую люстру ставить?' : 'Какую вытяжку ставить?') : m === 3 ? 'Какой подшторник?' : 'Какой трек или линию?';
+  sheet(`<h3>${title}</h3>${list.map(p => `<div class="ch ${p.id === cur ? 'on' : ''}" data-s="${esc(p.id)}"><span class="rad"></span><span class="f1">${p.shop ? '🟠 ' : ''}${esc(shortName(p.name))}</span>${cnt(p.id) ? `<span class="sm">на чертеже: ${cnt(p.id)}</span>` : ''}</div>`).join('') || '<p class="sm">В прайсе нет подходящих позиций. Добавьте их в «Ценах».</p>'}
+  ${shopsList().length ? `<div class="ch" data-s="__shop"><span class="f1">＋ Товары магазинов…</span></div>` : ''}<button class="btn o" data-s="x">Отмена</button>`, (k, close) => {
+    close(); if (k === 'x') return;
+    const id = isLightMode(m) ? 'lightPick' : m === 3 ? 'curtainPick' : 'trackPick';
+    planChange({ id, value: k });
+  });
+}
 function planChange(t) {
   if (t.value === '__shop' && SHOP_PICK[t.id]) {
     const id = t.id; peRender();
@@ -430,7 +448,7 @@ function planChange(t) {
 }
 document.addEventListener('click', ev => {
   if (!PE || top_()?.t !== 'plan' || ev.target.closest('.mask')) return;
-  const m = ev.target.closest('[data-mode]'); if (m) { const k = +m.dataset.mode; if (PE.mode === k && k) PE.mode = 0; else { PE.mode = k; if (k === 1) PE.lightType = null; if (k === 2) PE.trackType = null; if (k === 3) PE.curtainType = null; } PE.selCorner = -1; PE.selWall = -1; PE.selLight = -1; PE.selTrack = -1; return peRender(); }
+  const m = ev.target.closest('[data-mode]'); if (m) { const k = +m.dataset.mode; if (PE.mode === k && k) PE.mode = 0; else { PE.mode = k; if (isLightMode(k)) PE.lightType = null; if (k === 2) PE.trackType = null; if (k === 3) PE.curtainType = null; } PE.selCorner = -1; PE.selWall = -1; PE.selLight = -1; PE.selTrack = -1; return peRender(); }
   const ap = ev.target.closest('[data-allprof]'); if (ap) return peSet({ wp: PE.pts.map(() => ap.dataset.allprof) });
   const d = ev.target.closest('[data-dim]'); if (d) return dimSheet(peSelDims()[+d.dataset.dim]);
   const b = ev.target.closest('[data-pa]'); if (b && !b.disabled) planAction(b.dataset.pa, b);
@@ -496,17 +514,17 @@ function planTap(cv, o) {
   const hadSel = (PE.selLight >= 0 && PE.selLight < PE.lt.length && PE.selByTap) || (PE.selTrack >= 0 && PE.selTrack < PE.tr.length) || PE.selWall >= 0;
   PE.selWall = -1; PE.newCorner = -1;
   const near = Lights.nearest(PE.lt, q, 22 / t.scale);
-  if (near >= 0) { PE.selTrack = -1; PE.selLight = PE.selLight === near ? -1 : near; PE.selByTap = true; return peRender(); }
+  if (near >= 0) { PE.selTrack = -1; PE.selLight = PE.selLight === near && PE.selByTap ? -1 : near; PE.selByTap = true; return peRender(); }
   const hit = (PE.dimHits || []).find(h => hyp(h.c.x - o.x, h.c.y - o.y) < 20); if (hit) return dimSheet(hit.sd);
   const k = PE.tr; let nt = -1, nd = Infinity; k.forEach((tk, i) => { const d = Trk.distTo(tk, q); if (d < nd) { nd = d; nt = i; } });
   if (nt >= 0 && nd < 22 / t.scale) { PE.selTrack = nt; PE.selLight = -1; return peRender(); }
   PE.selTrack = -1; PE.selLight = -1;
   if (md === 0) { let ci = -1, cd = Infinity; p.forEach((c, i) => { const s = t.px(c), d = hyp(s.x - o.x, s.y - o.y); if (d < cd) { cd = d; ci = i; } }); if (ci >= 0 && cd < 24) { PE.selCorner = ci; return peRender(); } }
   let wi = -1, wd = Infinity; p.forEach((_, i) => { const d = distToSeg(o, t.px(p[i]), t.px(p[(i + 1) % p.length])); if (d < wd) { wd = d; wi = i; } });
-  if (wi >= 0 && wd < (md === 1 ? 14 : 36)) { PE.selWall = wi; return peRender(); }
-  if (md === 1 && !hadSel) {
+  if (wi >= 0 && wd < (isLightMode(md) ? 14 : 36)) { PE.selWall = wi; return peRender(); }
+  if (isLightMode(md) && !hadSel) {
     const m = P(Geo.round(q.x), Geo.round(q.y)), id = PE.lightType;
-    if (!id) { toast('Сначала выберите вид софита'); return peRender(); }
+    if (!id) { peRender(); return typeSheet(md); }
     if (Lights.inside(p, m)) { PE.selLight = PE.lt.length; PE.selByTap = false; return peSet({ lt: PE.lt.concat([{ id, x: m.x, y: m.y }]) }); }
   }
   peRender();
