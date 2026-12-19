@@ -173,6 +173,115 @@ const T = {
 };
 const GL = new GLTFLoader();
 const MCACHE = new Map();
+// ================== своя мебель мастера ==================
+// Предмет: начало координат — у задней грани по центру (или в центре, ctr), перед — +z. w × d — место на полу, м.
+function pouf(col = 0xc49a3a) { const g = new THREE.Group(); g.add(at(cyl(0.27, 0.27, 0.4, T.velvet(col), 40), 0, 0.2, 0)); return g; }
+function desk(col) { const g = new THREE.Group(), top = col != null ? M.paint(col, 0.4) : T.oak(), leg = M.metal(0x222222, 0.35); g.add(at(box(1.2, 0.03, 0.6, top), 0, 0.745, 0.3)); [-0.57, 0.57].forEach(x => [0.04, 0.56].forEach(z => g.add(at(box(0.03, 0.73, 0.03, leg), x, 0.365, z)))); g.add(at(box(0.4, 0.12, 0.5, top), 0.38, 0.66, 0.3)); return g; }
+function shelf(col) {
+  const g = new THREE.Group(), m = col != null ? M.paint(col, 0.45) : T.oak(), cs = [0x34536e, 0xc99a5b, 0x8a9a8c, 0xb5674a, 0xe9e4da];
+  g.add(at(box(0.02, 1.8, 0.35, m), -0.39, 0.9, 0.175)); g.add(at(box(0.02, 1.8, 0.35, m), 0.39, 0.9, 0.175));
+  for (let i = 0; i < 5; i++) { const y = 0.02 + i * 0.44; g.add(at(box(0.78, 0.02, 0.35, m), 0, y, 0.175)); if (i < 4) for (let k = 0; k < 6; k++) if ((i + k) % 3) g.add(at(box(0.04 + (k % 2) * 0.02, 0.22 + ((i * 7 + k) % 3) * 0.04, 0.22, M.paint(cs[(i + k) % 5], 0.6)), -0.3 + k * 0.1, y + 0.13, 0.16)); }
+  return g;
+}
+const hx = c => c == null ? undefined : typeof c === 'number' ? c : parseInt(String(c).replace('#', ''), 16);
+export const LIB = [
+  { id: 'sofa23', cat: 'Диваны', name: 'Диван', size: '2,3 м', w: 2.3, d: 0.95, col: 1, make: c => sofa(2.3, c ?? 0x7f8c96) },
+  { id: 'sofa18', cat: 'Диваны', name: 'Диван', size: '1,8 м', w: 1.8, d: 0.95, col: 1, make: c => sofa(1.8, c ?? 0x9b8a78) },
+  { id: 'sofa28', cat: 'Диваны', name: 'Диван', size: '2,8 м', w: 2.8, d: 0.95, col: 1, make: c => sofa(2.8, c ?? 0x4a4d52) },
+  { id: 'arm', cat: 'Диваны', name: 'Кресло', size: '0,8 м', w: 0.85, d: 0.85, ctr: 1, make: () => phModel('modern_arm_chair_01', { center: true, lite: () => at(rbox(0.8, 0.8, 0.8, 0.1, T.velvet(0x8a7560)), 0, 0.4, 0) }) },
+  { id: 'pouf', cat: 'Диваны', name: 'Пуф', size: '0,5 м', w: 0.55, d: 0.55, ctr: 1, col: 1, make: c => pouf(c) },
+  { id: 'bed18', cat: 'Кровати', name: 'Кровать', size: '1,8 × 2,1 м', w: 1.9, d: 2.25, col: 1, make: c => bed(1.8, c ?? 0x6b6560) },
+  { id: 'bed14', cat: 'Кровати', name: 'Кровать', size: '1,4 × 2,1 м', w: 1.5, d: 2.25, col: 1, make: c => bed(1.4, c ?? 0x8b7f73) },
+  { id: 'bed09', cat: 'Кровати', name: 'Детская кровать', size: '0,9 × 1,9 м', w: 1.0, d: 2.05, col: 1, make: c => bed(0.9, c ?? 0x7d9bb5) },
+  { id: 'nst', cat: 'Кровати', name: 'Тумбочка', size: '0,5 м', w: 0.5, d: 0.5, make: () => nightstand(false) },
+  { id: 'ward24', cat: 'Шкафы', name: 'Шкаф-купе', size: '2,4 м', w: 2.4, d: 0.6, col: 1, make: c => wardrobe(2.4, c) },
+  { id: 'ward18', cat: 'Шкафы', name: 'Шкаф', size: '1,8 м', w: 1.8, d: 0.6, col: 1, make: c => wardrobe(1.8, c) },
+  { id: 'ward12', cat: 'Шкафы', name: 'Шкаф', size: '1,2 м', w: 1.2, d: 0.6, col: 1, make: c => wardrobe(1.2, c) },
+  { id: 'cab', cat: 'Шкафы', name: 'Тумба', size: '1,0 м', w: 1.0, d: 0.5, make: () => phModel('modern_wooden_cabinet', { x: 1.0, lite: () => at(box(1.0, 0.8, 0.45, M.wood(0x8b6a48, 0.5)), 0, 0.4, 0.225) }) },
+  { id: 'shelf', cat: 'Шкафы', name: 'Стеллаж', size: '0,8 м', w: 0.8, d: 0.35, col: 1, make: c => shelf(c) },
+  { id: 'ctab', cat: 'Столы', name: 'Журнальный стол', size: '1,2 м', w: 1.2, d: 0.6, ctr: 1, make: () => phModel('modern_coffee_table_01', { center: true, lite: coffeeTable }) },
+  { id: 'rtab', cat: 'Столы', name: 'Круглый столик', size: '0,9 м', w: 0.9, d: 0.9, ctr: 1, make: () => coffeeTable() },
+  { id: 'dine', cat: 'Столы', name: 'Стол и 4 стула', size: '1,4 м', w: 1.3, d: 1.6, ctr: 1, make: () => diningSet() },
+  { id: 'chair', cat: 'Столы', name: 'Стул', size: '0,5 м', w: 0.5, d: 0.5, ctr: 1, make: () => phModel('dining_chair_02', { center: true, y: 0.9, lite: () => at(box(0.45, 0.9, 0.45, M.wood(0x5a4030)), 0, 0.45, 0) }) },
+  { id: 'side', cat: 'Столы', name: 'Столик', size: '0,5 м', w: 0.5, d: 0.5, ctr: 1, make: () => phModel('side_table_01', { y: 0.5, center: true, lite: () => at(rbox(0.5, 0.5, 0.42, 0.015, M.wood(0x8b6a48, 0.5)), 0, 0.25, 0) }) },
+  { id: 'desk', cat: 'Столы', name: 'Письменный стол', size: '1,2 м', w: 1.2, d: 0.6, col: 1, make: c => desk(c) },
+  { id: 'kit30', cat: 'Кухня', name: 'Кухня', size: '3,0 м', w: 3.0, d: 0.62, col: 1, make: c => kitchen(3.0, 0.8, -0.6, c ?? 0x56705f) },
+  { id: 'kit24', cat: 'Кухня', name: 'Кухня', size: '2,4 м', w: 2.4, d: 0.62, col: 1, make: c => kitchen(2.4, 0.6, -0.4, c ?? 0x56705f) },
+  { id: 'kit18', cat: 'Кухня', name: 'Кухня', size: '1,8 м', w: 1.8, d: 0.62, col: 1, make: c => kitchen(1.8, 0.45, -0.3, c ?? 0x56705f) },
+  { id: 'fridge', cat: 'Кухня', name: 'Холодильник', size: '0,6 м', w: 0.62, d: 0.66, make: () => fridge() },
+  { id: 'tv20', cat: 'ТВ', name: 'ТВ-зона', size: '2,0 м', w: 2.0, d: 0.5, make: () => tvWall(2.0) },
+  { id: 'tv16', cat: 'ТВ', name: 'ТВ-зона', size: '1,6 м', w: 1.6, d: 0.5, make: () => tvWall(1.6) },
+  { id: 'pl14', cat: 'Растения', name: 'Растение', size: '1,4 м', w: 0.55, d: 0.55, ctr: 1, make: () => plant(1.4) },
+  { id: 'pl09', cat: 'Растения', name: 'Растение', size: '0,9 м', w: 0.45, d: 0.45, ctr: 1, make: () => plant(0.9) },
+  { id: 'pl04', cat: 'Растения', name: 'Цветок в горшке', size: '0,4 м', w: 0.3, d: 0.3, ctr: 1, make: () => phModel('potted_plant_04', { y: 0.4, center: true, lite: () => plantOld(0.5) }) },
+  { id: 'vase', cat: 'Декор', name: 'Ваза', size: '0,5 м', w: 0.3, d: 0.3, ctr: 1, make: () => phModel('ceramic_vase_01', { y: 0.5, center: true, lite: () => at(cyl(0.1, 0.12, 0.5, M.paint(0xffffff, 0.2)), 0, 0.25, 0) }) },
+  { id: 'rug', cat: 'Декор', name: 'Ковёр', size: '2,4 × 1,7 м', w: 2.4, d: 1.7, ctr: 1, col: 1, make: c => { const r = rug(2.4, 1.7, c != null ? '#' + c.toString(16).padStart(6, '0') : '#c9bba5'); const g = new THREE.Group(); g.add(r); return g; } },
+  { id: 'pic', cat: 'Декор', name: 'Картина', size: '0,9 м', w: 0.9, d: 0.05, wall: 1, make: () => { const p = picture(0.9, 0.6, 0); p.position.y = 1.5; return p; } },
+];
+const P3F_CSS = `.p3f{position:absolute;inset:0;pointer-events:none;font:14px/1.25 system-ui,-apple-system,Roboto,"Segoe UI",sans-serif;color:#1d2430;-webkit-user-select:none;user-select:none}
+.p3f *{box-sizing:border-box}
+.p3f button{pointer-events:auto;border:0;border-radius:18px;background:rgba(255,255,255,.95);color:#1d2430;padding:8px 12px;font:inherit;font-weight:600;box-shadow:0 1px 4px rgba(0,0,0,.28);white-space:nowrap;cursor:pointer}
+.p3f button.on{background:#ffcf4a}
+.p3f-b{position:absolute;right:8px;bottom:8px;display:flex;gap:6px}
+.p3f-m{position:absolute;right:8px;bottom:52px;background:#fff;border-radius:14px;box-shadow:0 4px 18px rgba(0,0,0,.3);pointer-events:auto;overflow:hidden;min-width:220px}
+.p3f-m div{padding:12px 14px;border-bottom:1px solid #eee;cursor:pointer}
+.p3f-m div:last-child{border-bottom:0}
+.p3f-s{position:absolute;left:8px;right:8px;bottom:8px;display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:center}
+.p3f-s .nm{background:rgba(29,36,48,.85);color:#fff;border-radius:18px;padding:8px 12px;font-weight:600;white-space:nowrap}
+.p3f-c{flex-basis:100%;display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-bottom:2px}
+.p3f-c i{width:32px;height:32px;border-radius:50%;pointer-events:auto;border:3px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4);cursor:pointer}
+.p3f-c i.on{border-color:#ffb400}
+.p3f-t{position:absolute;left:50%;transform:translateX(-50%);top:56px;background:rgba(29,36,48,.85);color:#fff;border-radius:12px;padding:8px 12px;width:max-content;max-width:86%;text-align:center;font-size:13px}
+.p3f-l{position:absolute;left:0;right:0;bottom:0;height:80%;background:#fff;border-radius:16px 16px 0 0;pointer-events:auto;display:flex;flex-direction:column;box-shadow:0 -4px 18px rgba(0,0,0,.25)}
+.p3f-h{display:flex;justify-content:space-between;align-items:center;padding:10px 12px 6px 14px;font-size:16px}
+.p3f-h button{box-shadow:none;background:#eef1f5}
+.p3f-k{display:flex;gap:6px;overflow-x:auto;padding:2px 12px 8px;flex:none;scrollbar-width:none}
+.p3f-k button{flex:none;box-shadow:none;background:#eef1f5;padding:6px 12px;font-weight:500}
+.p3f-g{flex:1;overflow-y:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:8px;padding:0 12px 12px;align-content:start}
+.p3f-g button{border-radius:12px;padding:6px;display:flex;flex-direction:column;align-items:center;gap:2px;box-shadow:none;background:#f4f2ee;white-space:normal;font-weight:600;font-size:12.5px;text-align:center}
+.p3f-g img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px;background:#e9e6e0;display:block}
+.p3f-g small{font-weight:400;color:#667;font-size:11.5px}`;
+// тексты мебели по-казахски (в Android нет i18n.js — переводит сам 3D)
+const KK3 = {
+  'Мебель: пример': 'Жиһаз: үлгі', 'Своя мебель': 'Өз жиһазым', 'Без мебели': 'Жиһазсыз', 'Пример по типу комнаты': 'Бөлме түріне қарай үлгі', 'Своя расстановка': 'Өз орналастыруым',
+  'Добавить': 'Қосу', 'Добавить мебель': 'Жиһаз қосу', 'Все': 'Барлығы', 'Повернуть': 'Бұру', 'Цвет': 'Түсі', 'Удалить': 'Жою', 'Готово': 'Дайын',
+  'Тяните предмет пальцем, чтобы передвинуть. У стены он сам развернётся.': 'Жылжыту үшін затты саусақпен тартыңыз. Қабырғаға жеткенде өзі бұрылады.',
+  'Нажмите «＋ Добавить», чтобы поставить свою мебель': 'Өз жиһазыңызды қою үшін «＋ Қосу» басыңыз',
+  'Диваны': 'Дивандар', 'Кровати': 'Төсектер', 'Шкафы': 'Шкафтар', 'Столы': 'Үстелдер', 'Кухня': 'Ас үй', 'ТВ': 'ТВ', 'Растения': 'Өсімдіктер', 'Декор': 'Декор',
+  'Диван': 'Диван', 'Кресло': 'Кресло', 'Пуф': 'Пуф', 'Кровать': 'Төсек', 'Детская кровать': 'Балалар төсегі', 'Тумбочка': 'Тумбочка', 'Шкаф-купе': 'Купе шкаф', 'Шкаф': 'Шкаф',
+  'Тумба': 'Тумба', 'Стеллаж': 'Сөре', 'Журнальный стол': 'Журнал үстелі', 'Круглый столик': 'Дөңгелек үстел', 'Стол и 4 стула': 'Үстел және 4 орындық', 'Стул': 'Орындық',
+  'Столик': 'Шағын үстел', 'Письменный стол': 'Жазу үстелі', 'Холодильник': 'Тоңазытқыш', 'ТВ-зона': 'ТВ аймағы', 'Растение': 'Өсімдік', 'Цветок в горшке': 'Құмырадағы гүл',
+  'Ваза': 'Ваза', 'Ковёр': 'Кілем', 'Картина': 'Сурет',
+};
+export const FCOLORS = [0x7f8c96, 0xc8b8a0, 0x4a4d52, 0x3f6b5a, 0xb5674a, 0x3d5a80, 0xc49a3a, 0xe8e4dc];
+// значки библиотеки (для сборки картинок img3d/lib/*.jpg): каждый предмет в своей клетке одного холста
+export async function libThumbs(canvas, ids, cell = 240, cols = 4) {
+  Q.tex = true; Q.models = true; PEND.length = 0;
+  const rows = Math.ceil(ids.length / cols), r = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true }); r.setPixelRatio(1); r.setSize(cell * cols, cell * rows);
+  r.outputColorSpace = THREE.SRGBColorSpace; r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.1; r.setScissorTest(true);
+  const pm = new THREE.PMREMGenerator(r), env = pm.fromScene(new RoomEnvironment(), 0.04).texture;
+  const sc = ids.map(id => { const it = { id: 'x', t: id, x: 0, y: 0, rot: 0 }, s = new THREE.Scene(), o = makeItem(it); s.background = new THREE.Color(0xf4f2ee); s.environment = env; s.environmentIntensity = 0.8; s.add(o); s.add(new THREE.HemisphereLight(0xffffff, 0xb9b0a3, 0.9)); const dl = new THREE.DirectionalLight(0xffffff, 2.0); dl.position.set(2.5, 4, 3.5); s.add(dl); return [s, o]; });
+  await Promise.all(PEND); PEND.length = 0;
+  sc.forEach(([s, o], i) => {
+    const b = new THREE.Box3().setFromObject(o), c = b.getCenter(new THREE.Vector3()), sz = b.getSize(new THREE.Vector3()), R = Math.max(sz.x, sz.y, sz.z * 0.9) * 1.05 + 0.1;
+    const cam = new THREE.PerspectiveCamera(32, 1, 0.01, 60), dir = new THREE.Vector3(0.55, 0.42, 1).normalize(); cam.position.copy(c).addScaledVector(dir, R * 2.0); cam.lookAt(c);
+    const x = (i % cols) * cell, y = (rows - 1 - Math.floor(i / cols)) * cell; r.setViewport(x, y, cell, cell); r.setScissor(x, y, cell, cell); r.render(s, cam);
+  });
+  return { cols, rows };
+}
+function makeItem(it) {
+  const L = LIB.find(x => x.id === it.t); if (!L) return null;
+  const g = new THREE.Group(), o = L.make(L.col ? hx(it.color) : undefined); g.add(o);
+  g.position.set(it.x, 0, it.y); g.rotation.y = it.rot || 0; g.userData.furn = true; g.userData.furnId = it.id;
+  o.traverse(m => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });
+  return g;
+}
+function selFrame(L) { // жёлтая рамка на полу вокруг выбранного предмета
+  const g = new THREE.Group(), w = L.w + 0.14, d = L.d + 0.14, z0 = L.ctr ? -d / 2 : -0.07, m = new THREE.MeshBasicMaterial({ color: 0xffb400, toneMapped: false }), t = 0.035, y = L.wall ? 1.15 : 0.015;
+  [[0, z0, w, t], [0, z0 + d, w, t]].forEach(([x, z, a, b]) => { const e = new THREE.Mesh(new THREE.BoxGeometry(a, 0.012, b), m); e.position.set(x, y, z); g.add(e); });
+  [[-w / 2, z0 + d / 2], [w / 2, z0 + d / 2]].forEach(([x, z]) => { const e = new THREE.Mesh(new THREE.BoxGeometry(t, 0.012, d), m); e.position.set(x, y, z); g.add(e); });
+  g.userData.ptHide = true; g.name = 'selFrame'; return g;
+}
 function phModel(id, o = {}) { // готовая модель Poly Haven: перед — +z, задняя грань у z=0 (или по центру)
   if (!Q.models) return o.lite ? o.lite() : new THREE.Group();
   const g = new THREE.Group();
@@ -199,8 +308,8 @@ const M = {
 };
 
 // мебель: начало координат — у стены по центру, +z — в комнату
-function sofa(len = 2.3) {
-  const g = new THREE.Group(), f = T.velvet(0x7f8c96), f2 = T.velvet(0x8e9ba5), d = 0.95;
+function sofa(len = 2.3, col = 0x7f8c96) {
+  const g = new THREE.Group(), f = T.velvet(col), f2 = T.velvet(new THREE.Color(col).offsetHSL(0, 0, 0.05).getHex()), d = 0.95;
   g.add(at(rbox(len, 0.22, d, 0.05, f), 0, 0.2, d / 2));
   g.add(at(rbox(0.2, 0.62, d, 0.07, f), -len / 2 + 0.1, 0.31, d / 2)); g.add(at(rbox(0.2, 0.62, d, 0.07, f), len / 2 - 0.1, 0.31, d / 2));
   g.add(at(rbox(len - 0.4, 0.5, 0.22, 0.08, f), 0, 0.55, 0.14));
@@ -228,14 +337,14 @@ function plantOld(h = 1.2) {
   return g;
 }
 function rug(w, d, a, b) { const m = new THREE.Mesh(uvMeters(new THREE.BoxGeometry(w, d, 0.012)), T.wool(a)); m.rotation.x = -Math.PI / 2; m.position.y = 0.006; m.receiveShadow = true; m.castShadow = false; return m; }
-function bed() {
-  const g = new THREE.Group(), fr = T.velvet(0x6b6560), w = 1.8, l = 2.1;
+function bed(w = 1.8, col = 0x6b6560) {
+  const g = new THREE.Group(), fr = T.velvet(col), l = w < 1.2 ? 1.9 : 2.1;
   g.add(at(rbox(w + 0.1, 1.15, 0.12, 0.05, fr), 0, 0.575, 0.06));
   g.add(at(rbox(w, 0.3, l, 0.03, fr), 0, 0.2, 0.12 + l / 2));
   g.add(at(rbox(w - 0.06, 0.22, l - 0.06, 0.06, T.linen(0xf3f1ec)), 0, 0.45, 0.12 + l / 2));
   const duv = rbox(w + 0.04, 0.12, l * 0.62, 0.05, T.linen(0xe2d8c8)); g.add(at(duv, 0, 0.58, 0.12 + l - l * 0.31));
   g.add(at(rbox(w + 0.06, 0.13, 0.5, 0.05, T.wool(0x55687a)), 0, 0.6, 0.12 + l - 0.35));
-  [-0.42, 0.42].forEach(x => { const p = rbox(0.7, 0.16, 0.42, 0.07, T.linen(0xffffff)); p.rotation.x = -0.35; g.add(at(p, x, 0.66, 0.4)); });
+  (w < 1.2 ? [0] : [-w * 0.233, w * 0.233]).forEach(x => { const p = rbox(Math.min(0.7, w * 0.39), 0.16, 0.42, 0.07, T.linen(0xffffff)); p.rotation.x = -0.35; g.add(at(p, x, 0.66, 0.4)); });
   return g;
 }
 function nightstand(lampOn) {
@@ -244,15 +353,15 @@ function nightstand(lampOn) {
   const sh = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.15, 0.2, 24, 1, true), new THREE.MeshStandardMaterial({ color: 0xf5ecd8, roughness: 1, side: THREE.DoubleSide, emissive: 0xffc985, emissiveIntensity: lampOn ? 1.2 : 0 })); g.add(at(sh, 0, 0.81, 0.2));
   return g;
 }
-function wardrobe(len) {
-  const g = new THREE.Group(), w = T.whiteOak(), dw = len / Math.round(len / 0.5);
+function wardrobe(len, col) {
+  const g = new THREE.Group(), w = col != null ? M.paint(col, 0.45) : T.whiteOak(), dw = len / Math.round(len / 0.5);
   g.add(at(box(len, 2.4, 0.6, w), 0, 1.2, 0.3));
   for (let x = -len / 2 + dw; x < len / 2 - 0.01; x += dw) g.add(at(box(0.004, 2.36, 0.004, M.paint(0xb8b2a8)), x, 1.2, 0.601));
   for (let x = -len / 2 + dw; x < len / 2 - 0.01; x += dw * 2) [-0.05, 0.05].forEach(o => g.add(at(box(0.012, 0.3, 0.02, M.metal(0x2a2a2a)), x + o, 1.1, 0.61)));
   return g;
 }
-function kitchen(len, sink, hob) { // гарнитур вдоль стены, hob — центр плиты (м от центра)
-  const g = new THREE.Group(), front = M.paint(0x56705f, 0.45), top = M.paint(0xf3f1ec, 0.15), body = M.paint(0xf2f0ec, 0.4);
+function kitchen(len, sink, hob, col = 0x56705f) { // гарнитур вдоль стены, hob — центр плиты (м от центра)
+  const g = new THREE.Group(), front = M.paint(col, 0.45), top = M.paint(0xf3f1ec, 0.15), body = M.paint(0xf2f0ec, 0.4);
   g.add(at(box(len, 0.1, 0.55, M.paint(0x222222, 0.8)), 0, 0.05, 0.27));
   const n = Math.round(len / 0.6), cw = len / n;
   for (let i = 0; i < n; i++) { const x = -len / 2 + cw * (i + .5); g.add(at(rbox(cw - 0.006, 0.74, 0.02, 0.004, front), x, 0.47, 0.59)); g.add(at(box(0.25, 0.012, 0.02, M.metal(0x2a2a2a)), x, 0.79, 0.61)); }
@@ -368,7 +477,12 @@ function buildPro(room, prices, opts) {
   const put = (f, obj, u, off, w, d) => { if (u - w / 2 < -0.01 || u + w / 2 > f.len + 0.01 || !inRoom(f, u, off, w, d)) return null; obj.userData.furn = true; return add(f.place(obj, u, off)); };
   const wrap = o => { const g = new THREE.Group(); g.add(o); return g; };
   const doorOn = (w, u) => { if (w && w.len >= 1.2) put(fr(w), door(), clamp(u, 0.55, w.len - 0.55), 0, 0.95, 0.05); };
-  if (kind === 'hall' && sides.length >= 2) {
+  const fmode = (room.furn && room.furn.mode) || 'auto', furnObjs = new Map();
+  if (fmode !== 'auto') {
+    // «Без мебели» или своя расстановка мастера; окно и дверь остаются
+    if (fmode === 'own') (room.furn.items || []).forEach(it => { const g = makeItem(it); if (g) { add(g); furnObjs.set(it.id, g); } });
+    if (opp) doorOn(opp, opp.len - 0.75);
+  } else if (kind === 'hall' && sides.length >= 2) {
     const [s1, s2] = sides.slice().sort((p, q) => q.len - p.len); const f1 = fr(s1), f2 = fr(s2);
     const sl = Math.min(2.4, s1.len - 1.2);
     if (sl >= 1.4 && put(f1, sofa(sl), s1.len / 2, 0.02, sl, 0.95)) {
@@ -483,7 +597,7 @@ function buildPro(room, prices, opts) {
     ledLights.forEach(([x, z, len]) => { const pl = new THREE.PointLight(0xffd59a, 0.12 * len, 0, 2); pl.position.set(x, H - 0.15, z); scene.add(pl); });
     if (kind === 'bed') scene.traverse(o => { if (o.material && o.material.emissiveIntensity === 1.2 && o.geometry.type === 'CylinderGeometry') { const wp = new THREE.Vector3(); o.getWorldPosition(wp); const pl = new THREE.PointLight(0xffc985, 1.6, 0, 2); pl.position.copy(wp); scene.add(pl); } });
   }
-  return { scene, keys, reflector, picks, win: winWall ? { x: winWall.mid.x, y: winWall.mid.y } : null };
+  return { scene, keys, reflector, picks, win: winWall ? { x: winWall.mid.x, y: winWall.mid.y } : null, furnObjs, fmode, walls: W };
 }
 
 
@@ -549,12 +663,14 @@ export async function open3D(host, room, prices, opts, onPick) {
   renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = opts.night ? 1.05 : 1.2;
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true;
   // закрыть можно в любой момент, даже пока догружаются текстуры: иначе каждое переключение оставляет живой WebGL
-  my.stop = () => { my.alive = false; my.ro && my.ro.disconnect(); my.controls && my.controls.dispose(); my.comp && my.comp.dispose(); my.envRT && my.envRT.dispose(); my.scene && my.scene.traverse(o => { if (o.geometry && o.geometry !== UNIT_BALL && o.geometry !== UNIT_ROD) o.geometry.dispose(); }); renderer.dispose(); renderer.forceContextLoss(); };
-  host.innerHTML = ''; host.appendChild(renderer.domElement); renderer.domElement.style.touchAction = 'none'; renderer.domElement.style.display = 'block';
+  my.stop = () => { my.alive = false; my.ui && my.ui.remove(); my.ro && my.ro.disconnect(); my.controls && my.controls.dispose(); my.comp && my.comp.dispose(); my.envRT && my.envRT.dispose(); my.scene && my.scene.traverse(o => { if (o.geometry && o.geometry !== UNIT_BALL && o.geometry !== UNIT_ROD) o.geometry.dispose(); }); renderer.dispose(); renderer.forceContextLoss(); };
+  host.innerHTML = ''; host.appendChild(renderer.domElement);
+  // нажатия по мебели ловим раньше вращения камеры (слушатели ставятся до OrbitControls)
+  const fp = {}; ['pointerdown', 'pointermove', 'pointerup', 'pointercancel'].forEach(t => renderer.domElement.addEventListener(t, ev => fp[t] && fp[t](ev), true)); renderer.domElement.style.touchAction = 'none'; renderer.domElement.style.display = 'block';
   const pmrem = new THREE.PMREMGenerator(renderer), envRT = pmrem.fromScene(new RoomEnvironment(), 0.04); opts.pmrem = envRT.texture; pmrem.dispose();
   const ps = renderer.getDrawingBufferSize(new THREE.Vector2()); opts.rw = Math.min(ps.x, 1280); opts.rh = Math.min(ps.y, 1280); opts.shadows = L.shadows;
   PEND.length = 0;
-  const { scene, keys, picks, win } = buildPro(room, prices, opts);
+  const { scene, keys, picks, win, furnObjs, fmode, walls } = buildPro(room, prices, opts);
   const autoFov = () => opts.fov || (opts.inside ? (cam.aspect < 1 ? 78 : 58) : 50);
   const cam = new THREE.PerspectiveCamera(50, W / Hh, 0.05, 80); cam.fov = autoFov(); cam.updateProjectionMatrix();
   Object.assign(my, { renderer, scene, cam, level, night: !!opts.night, alive: true, envRT });
@@ -604,12 +720,123 @@ export async function open3D(host, room, prices, opts, onPick) {
   renderer.domElement.addEventListener('pointerup', ev => {
     if (!down || Math.hypot(ev.clientX - down.x, ev.clientY - down.y) > 6) return; const r = renderer.domElement.getBoundingClientRect();
     ray.setFromCamera(new THREE.Vector2((ev.clientX - r.left) / r.width * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1), cam);
+    my.unsel && my.unsel();
     const hit = ray.intersectObjects(picks, true)[0]; let o = hit && hit.object; while (o && !o.userData.id) o = o.parent; onPick && onPick(o ? o.userData.id : null);
   });
+  // ---------- своя мебель: выбрать, двигать пальцем, повернуть, перекрасить, удалить (одинаково в Android и iPhone)
+  const FS = { mode: fmode, items: ((room.furn && room.furn.items) || []).map(x => ({ ...x })), objs: furnObjs, sel: null, drag: null, menu: false, lib: false, cat: '', cols: false };
+  try { FS.tipDone = !!localStorage.getItem('p3f.tip'); } catch (e) { FS.tipDone = false; }
+  const tr = t => (opts.lang === 'kk' && KK3[t]) || t;
+  const emit = () => opts.onFurn && opts.onFurn({ mode: FS.mode, items: FS.items.map(x => ({ ...x })) });
+  const libOf = id => { const it = FS.items.find(i => i.id === id); return it && LIB.find(x => x.id === it.t); };
+  const settle = () => { const pend = PEND.splice(0); renderer.shadowMap.needsUpdate = true; kick(); Promise.all(pend).then(() => { if (!my.alive) return; renderer.shadowMap.needsUpdate = true; kick(); }); };
+  const ndc = ev => { const r = renderer.domElement.getBoundingClientRect(); return new THREE.Vector2((ev.clientX - r.left) / r.width * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1); };
+  const floorAt = ev => { ray.setFromCamera(ndc(ev), cam); const v = new THREE.Vector3(); return ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), v); };
+  const furnAt = ev => {
+    if (!FS.objs.size) return null; ray.setFromCamera(ndc(ev), cam);
+    const h = ray.intersectObjects([...FS.objs.values()], true).find(x => x.object.visible && !(x.object.parent && x.object.parent.name === 'selFrame')); if (!h) return null;
+    const ph = ray.intersectObjects(picks, true)[0]; if (ph && ph.distance < h.distance) return null;
+    let o = h.object; while (o && !o.userData.furnId) o = o.parent; return o ? o.userData.furnId : null;
+  };
+  // куда встаёт предмет: у стены — прижимается спиной и разворачивается в комнату; центр всегда внутри комнаты
+  const fit = (it, L, x, y) => {
+    let best = null;
+    if (!L.ctr) walls.forEach(w => { const ax = w.b.x - w.a.x, ay = w.b.y - w.a.y, t = Math.min(1, Math.max(0, ((x - w.a.x) * ax + (y - w.a.y) * ay) / (w.len * w.len))), px = w.a.x + ax * t, py = w.a.y + ay * t, d = Math.hypot(x - px, y - py); if (d < (L.wall ? 99 : 0.45) && (!best || d < best.d)) best = { d, w, t }; });
+    let rot = it.rot || 0;
+    if (best) { const w = best.w, half = Math.min(0.5, L.w / 2 / w.len), t = Math.min(1 - half, Math.max(half, best.t)); x = w.a.x + (w.b.x - w.a.x) * t + w.nx * 0.01; y = w.a.y + (w.b.y - w.a.y) * t + w.nz * 0.01; rot = Math.atan2(w.nx, w.nz); }
+    const off = L.ctr ? 0 : L.d / 2, cx = x + Math.sin(rot) * off, cy = y + Math.cos(rot) * off;
+    if (!Lights.inside(room.shape, { x: cx, y: cy })) return false;
+    it.x = +x.toFixed(3); it.y = +y.toFixed(3); it.rot = +rot.toFixed(4); return true;
+  };
+  const place = (g, it) => { g.position.set(it.x, 0, it.y); g.rotation.y = it.rot || 0; };
+  const select = id => {
+    FS.objs.forEach(g => { const f = g.getObjectByName('selFrame'); if (f) g.remove(f); });
+    FS.sel = id; FS.cols = false;
+    if (id) { const g = FS.objs.get(id), L = libOf(id); if (g && L) g.add(selFrame(L)); onPick && onPick(null); }
+    ui(); settle();
+  };
+  const addItem = t => {
+    const L = LIB.find(x => x.id === t); if (!L) return;
+    const it = { id: 'f' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), t, x: 0, y: 0, rot: 0, color: null };
+    const dir = new THREE.Vector3(); cam.getWorldDirection(dir); dir.y = 0; if (dir.lengthSq() < 1e-6) dir.set(0, 0, 1); dir.normalize();
+    const c0 = Lights.center(room.shape); it.rot = Math.atan2(-dir.x, -dir.z); // лицом к камере
+    const off = L.ctr ? 0 : L.d / 2, tries = opts.inside ? [[c0.x, c0.y], [cam.position.x + dir.x * 2.6, cam.position.z + dir.z * 2.6]] : [[c0.x, c0.y]];
+    // шкаф, диван, кухню — к стене, на которую смотрим (центр комнаты не загораживаем)
+    let wallHit = null;
+    if (!L.ctr) { const ox = opts.inside ? cam.position.x : c0.x, oy = opts.inside ? cam.position.z : c0.y; walls.forEach(w => { const ex = w.b.x - w.a.x, ey = w.b.y - w.a.y, den = dir.x * ey - dir.z * ex; if (Math.abs(den) < 1e-6) return; const t = ((w.a.x - ox) * ey - (w.a.y - oy) * ex) / den, u = ((w.a.x - ox) * dir.z - (w.a.y - oy) * dir.x) / den; if (t > 0.3 && u >= 0 && u <= 1 && (!wallHit || t < wallHit.t)) wallHit = { t, x: ox + dir.x * t - w.nx * 0.0, y: oy + dir.z * t }; }); }
+    const ok = (wallHit && fit(it, L, wallHit.x, wallHit.y)) || tries.some(([x, y]) => fit(it, L, x - Math.sin(it.rot) * off, y - Math.cos(it.rot) * off));
+    if (!ok) { it.x = c0.x; it.y = c0.y; }
+    FS.items.push(it); const g = makeItem(it); scene.add(g); FS.objs.set(it.id, g); emit(); select(it.id);
+  };
+  const act = {
+    rot() { const it = FS.items.find(i => i.id === FS.sel), g = FS.objs.get(FS.sel); if (!it || !g) return; it.rot = +(((it.rot || 0) + Math.PI / 4) % (Math.PI * 2)).toFixed(4); g.rotation.y = it.rot; emit(); settle(); },
+    del() { const g = FS.objs.get(FS.sel); if (g) { scene.remove(g); FS.objs.delete(FS.sel); } FS.items = FS.items.filter(i => i.id !== FS.sel); FS.sel = null; emit(); ui(); settle(); },
+    color(c) { const it = FS.items.find(i => i.id === FS.sel), g0 = FS.objs.get(FS.sel); if (!it || !g0) return; it.color = '#' + c.toString(16).padStart(6, '0'); scene.remove(g0); const g = makeItem(it); scene.add(g); FS.objs.set(it.id, g); g.add(selFrame(libOf(it.id))); emit(); settle(); },
+  };
+  const setMode = m => { if (m === FS.mode) return ui(); FS.mode = m; emit(); open3D(host, { ...room, furn: { mode: m, items: FS.items } }, prices, opts, onPick); };
+  fp.pointerdown = ev => {
+    if (FS.drag) { ev.stopImmediatePropagation(); return; }
+    if (FS.mode !== 'own' || FS.lib) return; const id = furnAt(ev); if (!id) return;
+    ev.stopImmediatePropagation(); ev.preventDefault();
+    const p = floorAt(ev), g = FS.objs.get(id); if (FS.sel !== id) select(id);
+    FS.drag = { id, pid: ev.pointerId, off: p ? { x: g.position.x - p.x, y: g.position.z - p.z } : { x: 0, y: 0 }, x0: ev.clientX, y0: ev.clientY, moved: false };
+    try { renderer.domElement.setPointerCapture(ev.pointerId); } catch (e) { }
+  };
+  fp.pointermove = ev => {
+    const d = FS.drag; if (!d) return; ev.stopImmediatePropagation(); if (ev.pointerId !== d.pid) return;
+    if (!d.moved && Math.hypot(ev.clientX - d.x0, ev.clientY - d.y0) < 6) return; d.moved = true;
+    const p = floorAt(ev); if (!p) return; const it = FS.items.find(i => i.id === d.id), L = libOf(d.id), g = FS.objs.get(d.id); if (!it || !L || !g) return;
+    if (!fit(it, L, p.x + d.off.x, p.z + d.off.y)) return; place(g, it);
+    if (!d.raf) d.raf = requestAnimationFrame(() => { d.raf = 0; renderer.shadowMap.needsUpdate = true; fast(); });
+  };
+  fp.pointerup = fp.pointercancel = ev => {
+    const d = FS.drag; if (!d) return; ev.stopImmediatePropagation(); if (ev.pointerId !== d.pid) return; FS.drag = null;
+    if (d.moved) { emit(); if (!FS.tipDone) { FS.tipDone = true; try { localStorage.setItem('p3f.tip', '1'); } catch (e) { } ui(); } }
+    settle();
+  };
+  my.unsel = () => { if (FS.sel) select(null); if (FS.menu) { FS.menu = false; ui(); } };
+  const ui0 = document.createElement('div'); ui0.className = 'p3f'; host.appendChild(ui0); my.ui = ui0;
+  if (!document.getElementById('p3f-css')) { const st = document.createElement('style'); st.id = 'p3f-css'; st.textContent = P3F_CSS; document.head.appendChild(st); }
+  const hex = c => '#' + c.toString(16).padStart(6, '0');
+  const ui = () => {
+    if (!my.alive) return;
+    const it = FS.sel && FS.items.find(i => i.id === FS.sel), L = it && LIB.find(x => x.id === it.t);
+    let h = '';
+    if (FS.lib) {
+      const cats = [...new Set(LIB.map(x => x.cat))], c = FS.cat;
+      h += `<div class="p3f-l"><div class="p3f-h"><b>${tr('Добавить мебель')}</b><button data-f="libx">✕</button></div><div class="p3f-k"><button data-f="cat" data-v="" class="${c ? '' : 'on'}">${tr('Все')} · ${LIB.length}</button>${cats.map(k => `<button data-f="cat" data-v="${k}" class="${c === k ? 'on' : ''}">${tr(k)}</button>`).join('')}</div><div class="p3f-g">${LIB.filter(x => !c || x.cat === c).map(x => `<button data-f="add" data-v="${x.id}"><img src="img3d/lib/${x.id}.jpg" alt="">${tr(x.name)}<small>${x.size}</small></button>`).join('')}</div></div>`;
+    } else if (L) {
+      h += `<div class="p3f-s">${FS.cols && L.col ? `<div class="p3f-c">${FCOLORS.map(c => `<i data-f="col" data-v="${c}" style="background:${hex(c)}"${it.color === hex(c) ? ' class="on"' : ''}></i>`).join('')}</div>` : ''}<span class="nm">${tr(L.name)} ${L.size}</span><button data-f="rot">⟲ ${tr('Повернуть')}</button>${L.col ? `<button data-f="cols" class="${FS.cols ? 'on' : ''}">🎨 ${tr('Цвет')}</button>` : ''}<button data-f="del">🗑 ${tr('Удалить')}</button><button data-f="unsel">✓ ${tr('Готово')}</button></div>`;
+      if (!FS.tipDone) h += `<div class="p3f-t">${tr('Тяните предмет пальцем, чтобы передвинуть. У стены он сам развернётся.')}</div>`;
+    } else {
+      if (FS.menu) h += `<div class="p3f-m">${[['auto', 'Пример по типу комнаты'], ['own', 'Своя расстановка'], ['off', 'Без мебели']].map(([k, t]) => `<div data-f="mode" data-v="${k}">${FS.mode === k ? '✓ ' : ''}${tr(t)}</div>`).join('')}</div>`;
+      h += `<div class="p3f-b"><button data-f="menu" class="${FS.menu ? 'on' : ''}">🛋 ${tr({ auto: 'Мебель: пример', own: 'Своя мебель', off: 'Без мебели' }[FS.mode])} ▾</button>${FS.mode === 'own' ? `<button data-f="lib" class="on">＋ ${tr('Добавить')}</button>` : ''}</div>`;
+      if (FS.mode === 'own' && !FS.items.length) h += `<div class="p3f-t">${tr('Нажмите «＋ Добавить», чтобы поставить свою мебель')}</div>`;
+    }
+    ui0.innerHTML = h;
+  };
+  ui0.addEventListener('click', ev => {
+    const b = ev.target.closest('[data-f]'); if (!b) return; ev.stopPropagation(); const k = b.dataset.f, v = b.dataset.v;
+    if (k === 'menu') FS.menu = !FS.menu;
+    else if (k === 'mode') { FS.menu = false; return setMode(v); }
+    else if (k === 'lib') FS.lib = true;
+    else if (k === 'libx') FS.lib = false;
+    else if (k === 'cat') FS.cat = v;
+    else if (k === 'add') { FS.lib = false; return addItem(v); }
+    else if (k === 'rot') return act.rot();
+    else if (k === 'del') return act.del();
+    else if (k === 'cols') FS.cols = !FS.cols;
+    else if (k === 'col') return act.color(+v);
+    else if (k === 'unsel') return select(null);
+    ui();
+  });
+  ['pointerdown', 'touchstart', 'wheel'].forEach(t => ui0.addEventListener(t, ev => { if (ev.target !== ui0) ev.stopPropagation(); }, { passive: true }));
+  if (opts.furnUI !== false) ui();
   const ro = new ResizeObserver(() => { const w = host.clientWidth, h = host.clientHeight; if (!w || !h || my.paused || !my.alive) return; renderer.setSize(w, h); comp && comp.setSize(w, h); cam.aspect = w / h; cam.fov = autoFov(); cam.updateProjectionMatrix(); full(); }); ro.observe(host); my.ro = ro;
   my.ready = true; if (opts.onReady) opts.onReady({ level });
   return my;
 }
+export const dbg3D = () => ctx; // для проверок
 export function close3D() { if (ctx) { ctx.stop && ctx.stop(); ctx.alive = false; ctx = null; } }
 
 // ================== «Фото-рендер»: трассировка лучей одного кадра ==================
@@ -618,7 +845,7 @@ export async function photo3D(o = {}) {
   const my = ctx; if (!my || !my.alive || !my.ready) throw new Error('3D ещё не готов');
   if (!PT) PT = await import('./vendor/pathtracer.js');
   const { renderer, scene, cam } = my, night = my.night;
-  my.paused = true;
+  my.paused = true; if (my.ui) my.ui.style.visibility = 'hidden';
   const hidden = [], swaps = [];
   scene.traverse(x => {
     if (x.userData.ptHide && x.visible) { x.visible = false; hidden.push([x, true]); }
@@ -631,7 +858,7 @@ export async function photo3D(o = {}) {
   renderer.toneMappingExposure = o.exposure ?? (night ? 0.95 : 1.0);
   const pt = new PT.WebGLPathTracer(renderer);
   pt.renderDelay = 0; pt.minSamples = 0; pt.fadeDuration = 0; pt.bounces = o.bounces ?? 6; pt.filterGlossyFactor = 0.5; pt.tiles.set(o.tiles ?? 3, o.tiles ?? 3); pt.dynamicLowRes = false; pt.rasterizeScene = false;
-  const restore = () => { try { pt.dispose && pt.dispose(); } catch (e) {} hidden.forEach(([x, v]) => x.visible = v); swaps.forEach(([x, m]) => { x.material.dispose(); x.material = m; }); scene.environment = env0; scene.background = bg0; scene.environmentIntensity = ei0; renderer.toneMappingExposure = ex0; sky.dispose(); my.paused = false; renderer.shadowMap.needsUpdate = true; my.full && my.full(); };
+  const restore = () => { try { pt.dispose && pt.dispose(); } catch (e) {} hidden.forEach(([x, v]) => x.visible = v); swaps.forEach(([x, m]) => { x.material.dispose(); x.material = m; }); scene.environment = env0; scene.background = bg0; scene.environmentIntensity = ei0; renderer.toneMappingExposure = ex0; sky.dispose(); my.paused = false; if (my.ui) my.ui.style.visibility = ""; renderer.shadowMap.needsUpdate = true; my.full && my.full(); };
   try {
     o.onProgress && o.onProgress(0, 0, 0); await new Promise(r => setTimeout(r, 60)); pt.setScene(scene, cam);
     const want = o.samples ?? 300, maxMs = o.maxMs ?? 90000, t0 = performance.now();
