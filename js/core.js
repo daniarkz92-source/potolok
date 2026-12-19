@@ -447,3 +447,19 @@ const num = v => nf2.format(v);
 const parseNum = s => { const v = parseFloat(String(s).replace(/\s/g, '').replace(',', '.')); return isFinite(v) ? v : null; };
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const numTxt = v => v ? String(+(+v).toFixed(3)).replace('.', ',') : '';
+
+// ---------- суммы: пробелы между разрядами прямо при вводе (1 250 000) ----------
+const groupMoney = s => {
+  s = String(s).replace(/[^\d.,]/g, '').replace('.', ','); const i = s.indexOf(',');
+  let a = i < 0 ? s : s.slice(0, i), b = i < 0 ? '' : ',' + s.slice(i + 1).replace(/,/g, '').slice(0, 2);
+  a = a.replace(/^0+(?=\d)/, '').replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+  return a + b;
+};
+const moneyTxt = v => v ? groupMoney(String(+(+v).toFixed(2))) : '';
+document.addEventListener('input', ev => {
+  const el = ev.target; if (!el.classList || !el.classList.contains('money')) return;
+  const pos = el.selectionStart ?? el.value.length, before = el.value.slice(0, pos).replace(/[^\d,.]/g, '').length;
+  const nv = groupMoney(el.value); if (nv === el.value) return; el.value = nv;
+  let k = 0, p = 0; while (p < nv.length && k < before) { if (/[\d,]/.test(nv[p])) k++; p++; }
+  try { el.setSelectionRange(p, p); } catch (e) { }
+});

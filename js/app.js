@@ -137,9 +137,9 @@ function roomTypeSheet(e) {
 }
 function paySheet(e) {
   const rest = Math.max(0, Calc.total(e, PXC()) - (e.payments || []).reduce((a, p) => a + p.amount, 0));
-  sheet(`<h3>Оплата</h3><label class="fld">Сумма, ${esc(S.settings.currency)}<input class="in" id="pyA" inputmode="decimal"></label>${rest ? `<button class="chip" data-s="all">Весь остаток: ${esc(nf0.format(rest))}</button>` : ''}
+  sheet(`<h3>Оплата</h3><label class="fld">Сумма, ${esc(S.settings.currency)}<input class="in money" id="pyA" inputmode="decimal"></label>${rest ? `<button class="chip" data-s="all">Весь остаток: ${esc(nf0.format(rest))}</button>` : ''}
   <label class="fld">Заметка<input class="in" id="pyN" placeholder="${(e.payments || []).length ? 'Оплата' : 'Аванс'}"></label><button class="btn p" data-s="ok">Сохранить</button><button class="btn t" data-s="x">Отмена</button>`, (k, close, m) => {
-    if (k === 'all') { m.querySelector('#pyA').value = Math.round(rest); return; }
+    if (k === 'all') { m.querySelector('#pyA').value = moneyTxt(Math.round(rest)); return; }
     if (k === 'x') return close();
     const v = parseNum(m.querySelector('#pyA').value); if (!v || v <= 0) return toast('Введите сумму');
     e.payments = (e.payments || []).concat([{ amount: v, at: Date.now(), note: m.querySelector('#pyN').value.trim() || ((e.payments || []).length ? 'Оплата' : 'Аванс') }]); touchEst(e); close(); render();
@@ -228,7 +228,7 @@ function priceSheet(item, isNew) {
     return `<h3>${isNew ? 'Новый пункт' : 'Изменить позицию'}</h3>
     <label class="fld">Раздел<span class="selwrap"><select id="pc">${CATS.map(c => `<option value="${c}" ${c === x.category ? 'selected' : ''}>${CAT[c].title}</option>`).join('')}</select></span></label>
     <label class="fld">Название<input class="in" id="pn" value="${esc(x.name)}"></label>
-    <div class="g2"><label class="fld">Цена, ${esc(S.settings.currency)}<input class="in" id="pp" inputmode="decimal" value="${numTxt(x.price)}"></label><label class="fld">Ед.<input class="in" id="pu" value="${esc(x.unitName || unitOf(x))}"></label></div>
+    <div class="g2"><label class="fld">Цена, ${esc(S.settings.currency)}<input class="in money" id="pp" inputmode="decimal" value="${moneyTxt(x.price)}"></label><label class="fld">Ед.<input class="in" id="pu" value="${esc(x.unitName || unitOf(x))}"></label></div>
     ${x.category === 'LIGHT' || x.category === 'EXTRA' ? `<label class="chk"><input type="checkbox" id="pm" ${x.perMeter ? 'checked' : ''}>Считать за метр (а не за штуку)</label>
       <span class="sm">Как ставить на чертёж</span><div class="chips"><button class="chip ${!x.offPlan && (x.category === 'LIGHT' ? !Tracks.fromTracks(x) && !x.perMeter : x.look === 'POINT' || x.look === 'VENT') ? 'on' : ''}" data-s="put:point">Точкой</button><button class="chip ${!x.offPlan && x.category === 'LIGHT' && Tracks.isTrack(x) ? 'on' : ''}" data-s="put:line">Линией</button><button class="chip ${x.offPlan || (x.category === 'EXTRA' && x.look !== 'POINT' && x.look !== 'VENT') ? 'on' : ''}" data-s="put:off">Не на чертёж</button></div>` : ''}
     ${x.category === 'CANVAS' ? `<span class="sm">Цвет на картинке</span><div class="chips">${COLORS.map(c => `<button class="sw ${c === x.color ? 'on' : ''}" style="background:${c}" data-s="col:${c}" aria-label="Цвет"></button>`).join('')}</div><span class="sm">Фактура</span>${lc(LOOKS_CANVAS, x.look)}` : ''}
