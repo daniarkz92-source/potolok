@@ -37,6 +37,7 @@ try { tab = sessionStorage.getItem('pt.tab') || 'est'; folder = sessionStorage.g
 const top_ = () => stack[stack.length - 1];
 function push(s) { stack.push(s); render(); scrollTo(0, 0); }
 function back() { const s = stack.pop(); if (s && s.t === 'plan') { PE = null; } render(); }
+let V3 = { inside: false, night: false, canvasId: null };
 const est = id => S.estimates.find(e => e.id === id);
 function touchEst(e) { e.updated = Date.now(); saveLocal(); }
 function touchConf() { saveLocal(); }
@@ -52,12 +53,13 @@ let rzT; addEventListener('resize', () => { clearTimeout(rzT); rzT = setTimeout(
 
 function render() {
   CANV.clear(); cvN = 0; document.querySelector('.bar')?.remove();
-  const s = top_();
+  const s = top_(); if (s?.t !== '3d') window.close3D?.();
   if (!s) { if (tab === 'est') vEstimates(); else if (tab === 'ex') vExamples(); else vPrices(); }
-  else if (s.t === 'est') vEstimate(s.id); else if (s.t === 'room') vRoom(s.eid, s.rid); else if (s.t === 'plan') vPlan(); else if (s.t === 'ex') vExample(s.i); else if (s.t === 'settings') vSettings();
+  else if (s.t === 'est') vEstimate(s.id); else if (s.t === 'room') vRoom(s.eid, s.rid); else if (s.t === 'plan') vPlan(); else if (s.t === 'ex') vExample(s.i); else if (s.t === 'settings') vSettings(); else if (s.t === '3d') v3D(s.eid, s.rid);
   tabsEl.innerHTML = [['est', 'Сметы', I.calc], ['ex', 'Примеры', I.pics], ['pr', 'Цены', I.tag]].map(([k, t, ic]) => `<button data-tab="${k}" class="${tab === k ? 'on' : ''}">${ic}${t}</button>`).join('');
-  tabsEl.style.display = s && s.t === 'plan' ? 'none' : '';
+  tabsEl.style.display = s && (s.t === 'plan' || s.t === '3d') ? 'none' : '';
   document.body.classList.toggle('planmode', !!(s && s.t === 'plan'));
+  document.body.classList.toggle('mode3d', !!(s && s.t === '3d'));
   requestAnimationFrame(paintCanvases);
 }
 
@@ -152,7 +154,7 @@ function vRoom(eid, rid) {
     ${x.perMeter ? `<input class="in qm" data-q="${esc(x.id)}" inputmode="decimal" placeholder="метров" value="${numTxt(q)}">` : `<div class="qty"><button class="qb" data-dq="${esc(x.id)}" data-d="-1" aria-label="Меньше">−</button><b>${Math.floor(q)}</b><button class="qb" data-dq="${esc(x.id)}" data-d="1" aria-label="Больше">+</button></div>`}</div>`; };
   const L = Calc.lines(r, S.prices);
   mn.innerHTML = `<div class="roompic tap" data-a="openPlan">${roomCanvas(r)}${hs ? `<span class="sp">S = ${num(R.area(r))} м² · P = ${num(R.perimeter(r))} м</span>` : ''}</div>
-  ${hs ? '<p class="sm" style="margin:0">Нажмите на чертёж, чтобы изменить стены, софиты, треки и подшторник.</p>' : (r.manual || r.length ? `<p class="sm" style="margin:0">${r.shape.length || !(r.quantities && Object.keys(r.quantities).length) ? 'Комната ещё не начерчена. Нарисуйте стены и углы, затем впишите замеры.' : 'Эта комната посчитана в старой версии без чертежа. Цифры сохранены. Чтобы перейти на чертёж, нарисуйте комнату.'}</p><button class="btn p" data-a="openPlan">Нарисовать комнату</button>` : '')}
+  ${hs ? '<p class="sm" style="margin:0">Нажмите на чертёж, чтобы изменить стены, софиты, треки и подшторник.</p><button class="btn" data-a="open3d">Посмотреть в 3D</button>' : (r.manual || r.length ? `<p class="sm" style="margin:0">${r.shape.length || !(r.quantities && Object.keys(r.quantities).length) ? 'Комната ещё не начерчена. Нарисуйте стены и углы, затем впишите замеры.' : 'Эта комната посчитана в старой версии без чертежа. Цифры сохранены. Чтобы перейти на чертёж, нарисуйте комнату.'}</p><button class="btn p" data-a="openPlan">Нарисовать комнату</button>` : '')}
   <label class="fld">Название помещения<input class="in" data-rf="name" value="${esc(r.name)}"></label>
   <label class="fld">Полотно<span class="selwrap"><select data-sel="canvasId">${opt(cats('CANVAS'), r.canvasId)}</select></span></label>
   <label class="fld">Профиль<span class="selwrap"><select data-sel="profileId">${profs.length > 1 ? '<option value="" selected>Разные по стенам</option>' : ''}${opt(cats('PROFILE'), profs.length > 1 ? null : profs[0])}</select></span></label>
@@ -163,6 +165,18 @@ function vRoom(eid, rid) {
   <label class="fld">Заметки к комнате<textarea class="in" data-rf="notes" placeholder="Высота потолка, трубы, люстра клиента…">${esc(r.notes || '')}</textarea></label>
   <div style="height:64px"></div>`;
   const bar = document.createElement('div'); bar.className = 'bar'; bar.innerHTML = `<span>Стоимость помещения</span><span class="big">${sumS(Calc.roomTotal(r, S.prices))}</span>`; document.body.appendChild(bar);
+}
+
+// ---------- 3D ----------
+function v3D(eid, rid) {
+  const e = est(eid), r = e && e.rooms.find(x => x.id === rid); if (!r || !R.hasShape(r)) return back();
+  const cv = S.prices.find(p => p.id === (V3.canvasId || r.canvasId));
+  hd.innerHTML = HB(r.name + ' — 3D');
+  mn.innerHTML = `<div class="v3host" id="v3host"></div>
+  <div class="v3bar"><button class="chip ${V3.inside ? '' : 'on'}" data-a="v3in">${V3.inside ? 'Изнутри' : 'Снаружи'}</button><button class="chip ${V3.night ? 'on' : ''}" data-a="v3night">${V3.night ? I.moon + ' Ночь' : I.sun + ' День'}</button><button class="chip" data-a="v3canvas">${esc(cv ? shortName(cv.name) : 'Полотно')} ▾</button></div>
+  <p class="sm v3hint">${V3.inside ? 'Один палец — осмотреться. Как будто стоите в комнате.' : 'Один палец — повернуть, два пальца — приблизить или сдвинуть.'} Нажмите на светильник, чтобы узнать, что это.</p>`;
+  const go = () => { if (!window.open3D) return setTimeout(go, 50); try { window.open3D(document.getElementById('v3host'), r, S.prices, { inside: V3.inside, night: V3.night, canvasId: V3.canvasId }, id => { if (id) { const p = S.prices.find(x => x.id === id); p && toast(p.name); } }); } catch (err) { console.error(err); document.getElementById('v3host').innerHTML = '<p class="sm" style="padding:20px">3D-вид не открылся на этом телефоне.</p>'; } };
+  requestAnimationFrame(go);
 }
 
 // ---------- примеры ----------
@@ -294,6 +308,10 @@ document.addEventListener('click', ev => {
   else if (a === 'addRoom') roomTypeSheet(e);
   else if (a === 'addPay') paySheet(e);
   else if (a === 'openPlan') openPlan(e.id, r.id);
+  else if (a === 'open3d') { V3.canvasId = null; push({ t: '3d', eid: e.id, rid: r.id }); }
+  else if (a === 'v3in') { V3.inside = !V3.inside; render(); }
+  else if (a === 'v3night') { V3.night = !V3.night; render(); }
+  else if (a === 'v3canvas') sheet(`<h3>Полотно для просмотра</h3>${S.prices.filter(p => p.category === 'CANVAS').map(p => `<div class="ch ${(V3.canvasId || r.canvasId) === p.id ? 'on' : ''}" data-s="${esc(p.id)}"><span class="rad"></span>${esc(shortName(p.name))}</div>`).join('')}<p class="sm">Меняется только картинка, расчёт комнаты остаётся прежним.</p>`, (k, close) => { V3.canvasId = k; close(); render(); });
   else if (a === 'copyRoom') { const c = JSON.parse(JSON.stringify(r)); c.id = uid(); c.name = r.name + ' (копия)'; e.rooms.push(c); touchEst(e); back(); }
   else if (a === 'delRoom') confirmS('Удалить помещение?', '', 'Да', () => { e.rooms = e.rooms.filter(x => x.id !== r.id); touchEst(e); back(); });
   else if (a === 'resetPr') confirmS('Вернуть цены по умолчанию?', 'Все ваши изменения в прайсе будут заменены стандартными ценами. Проекты останутся.', 'Сбросить', () => { S.prices = DEFAULT_PRICES.map(x => ({ ...x })); touchConf(); render(); });

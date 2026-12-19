@@ -108,3 +108,11 @@ textarea.in{font:14px/1.4 ui-monospace,Menlo,monospace;resize:vertical}
 textarea.in{min-height:90px;font:15px/1.4 Manrope,system-ui,sans-serif;resize:vertical}
 .sum{cursor:pointer}
 .pbar .qb{width:38px;height:38px;flex:none}.pbar .lenin{width:72px}
+
+body.mode3d main{padding-bottom:12px}
+.v3host{height:min(62vh,560px);border-radius:16px;overflow:hidden;background:#dfe6ee;touch-action:none;position:relative}
+.v3host canvas{display:block;width:100%!important;height:100%!important}
+.v3bar{display:flex;gap:8px;flex-wrap:wrap}
+.v3bar .chip svg{width:16px;height:16px;vertical-align:-3px}
+.v3hint{margin:0}
+@media (orientation:landscape){.v3host{height:calc(100vh - 150px)}}
