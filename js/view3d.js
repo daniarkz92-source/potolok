@@ -21,7 +21,7 @@ const MATC = new Map();
 function fxMat(color, m, night, lc) {
   const k = color + '|' + m + '|' + night + '|' + lc; if (MATC.has(k)) return MATC.get(k);
   let mt;
-  if (m === 'EMIT') mt = new THREE.MeshStandardMaterial({ color, emissive: new THREE.Color(lc), emissiveIntensity: night ? 2.4 : 0.5, roughness: 0.4, side: THREE.DoubleSide });
+  if (m === 'EMIT') mt = new THREE.MeshStandardMaterial({ color, emissive: new THREE.Color(lc), emissiveIntensity: night === 'off' ? 0 : night ? 2.4 : 0.5, roughness: 0.4, side: THREE.DoubleSide });
   else if (m === 'METAL') mt = new THREE.MeshStandardMaterial({ color, metalness: 0.45, roughness: 0.3, side: THREE.DoubleSide });
   else if (m === 'GLASS') mt = new THREE.MeshStandardMaterial({ color, transparent: true, opacity: 0.55, roughness: 0.08, emissive: new THREE.Color(lc), emissiveIntensity: night ? 0.5 : 0.05, side: THREE.DoubleSide, depthWrite: false });
   else if (m === 'FABRIC') mt = new THREE.MeshStandardMaterial({ color, roughness: 1, emissive: new THREE.Color(lc), emissiveIntensity: night ? 0.7 : 0, side: THREE.DoubleSide });
@@ -260,6 +260,29 @@ const P3F_CSS = `.p3f{position:absolute;inset:0;pointer-events:none;font:14px/1.
 .p3f-r .wc.add i{background:conic-gradient(#e57373,#ffd54f,#81c784,#64b5f6,#ba68c8,#e57373)}
 .p3f-pal{display:grid;grid-template-columns:repeat(11,1fr);gap:4px;padding:2px;flex:none}
 .p3f-pal i{display:block;height:26px;border-radius:7px;pointer-events:auto;box-shadow:0 0 0 1px #ccc;cursor:pointer}
+.p3f-r .fs{width:64px;font-size:10.5px}
+.p3f-r .fs i{display:block;width:46px;height:46px;border-radius:50%;background-size:300%;background-position:center;border:3px solid #fff;box-shadow:0 0 0 1px #ccc;position:relative;overflow:hidden}
+.p3f-r .fs i u{position:absolute;inset:0;mix-blend-mode:multiply}
+.p3f-r .fs.on i{box-shadow:0 0 0 3px #f5b800}
+.p3f-sw{display:flex;background:#f7f7f5;border-radius:14px;box-shadow:inset 0 0 0 1px #d8d8d4,0 2px 6px rgba(0,0,0,.12);overflow:hidden;flex:none;margin:2px 0 4px}
+.p3f-sw button{flex:1;border-radius:0;box-shadow:none;background:#fff;display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 4px 7px;border-left:1px solid #dcdcd8;font-weight:700}
+.p3f-sw button:first-child{border-left:0}
+.p3f-sw button i{width:22px;height:6px;border-radius:3px;box-shadow:0 0 8px 1px currentColor}
+.p3f-sw button b{font-size:18px}
+.p3f-sw button small{font-size:11.5px;font-weight:600;color:#3a7d44}
+.p3f-sw button.off{background:#e4e6ea;color:#7a808a}
+.p3f-sw button.off i{background:#a9adb4!important;box-shadow:none}
+.p3f-sw button.off small{color:#8a5050}
+.p3f-kn{display:flex;gap:6px;flex:none}
+.p3f-kn button,.p3f-gr button,.p3f-s .k{box-shadow:none;background:#eef1f5;min-width:38px;padding:7px 0;text-align:center}
+.p3f-gr{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:3px 0;flex:none}
+.p3f-gr>span:first-child{font-weight:600;font-size:13.5px;display:flex;flex-direction:column}
+.p3f-gr small{font-weight:400;color:#778;font-size:11.5px}
+.p3f-gr>span:last-child{display:flex;gap:5px}
+.p3f-s .k{box-shadow:0 1px 4px rgba(0,0,0,.28);background:#fff}
+.p3f-nl{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.p3f-nl b{position:absolute;width:24px;height:24px;margin:-12px 0 0 -12px;border-radius:50%;border:2px solid #fff;font:700 13px/20px system-ui,sans-serif;text-align:center;color:#1d2430;box-shadow:0 1px 4px rgba(0,0,0,.5)}
+.p3f-nl b.off{opacity:.55}
 .p3f .p3f-fx{background:#f4f2ee;box-shadow:none;padding:6px 10px;font-weight:600;font-size:13px;align-self:flex-start}
 .p3f-pal i.on{box-shadow:0 0 0 3px #f5b800}
 .p3f .p3f-lk{display:flex;justify-content:space-between;align-items:center;gap:8px;background:#f4f2ee;box-shadow:none;border-radius:12px;text-align:left;white-space:normal;padding:8px 12px;margin-top:2px}
@@ -279,6 +302,12 @@ const KK3 = {
   'Паркет ёлочка': 'Шыршалы паркет', 'Ламинат': 'Ламинат', 'Дуб': 'Емен', 'Мрамор': 'Мәрмәр', 'Плитка': 'Плитка',
   'Белый': 'Ақ', 'Беж': 'Беж', 'Песок': 'Құм', 'Серый': 'Сұр', 'Шалфей': 'Шалфей', 'Голубой': 'Көгілдір', 'Пудра': 'Пудра', 'Графит': 'Графит', 'Свой': 'Басқа',
   'Окна и двери': 'Терезелер мен есіктер', 'Ставятся на чертеже: стена, место, размер': 'Сызбада қойылады: қабырға, орны, өлшемі',
+  'Оттенок': 'Реңкі', 'Натуральный': 'Табиғи', 'Светлый': 'Ашық', 'Светлый дуб': 'Ашық емен', 'Медовый': 'Балдай', 'Орех': 'Жаңғақ', 'Венге': 'Венге', 'Белёный': 'Ағартылған',
+  'Коньяк': 'Коньяк', 'Копчёный': 'Ысталған', 'Тёмный': 'Қою', 'Бежевый': 'Бежевый', 'Кремовый': 'Кілегей', 'Чёрный': 'Қара', 'Белая': 'Ақ', 'Бежевая': 'Бежевый', 'Серая': 'Сұр', 'Оливковая': 'Зәйтүн',
+  'Выключатели': 'Ажыратқыштар', 'вкл': 'қосулы', 'выкл': 'сөндірулі', 'Клавиш на выключателе': 'Ажыратқыштағы пернелер', 'Что на какой клавише': 'Қай пернеде не бар',
+  'Люстра': 'Люстра', 'Софиты': 'Софиттер', 'Трек': 'Трек', 'Световая линия': 'Жарық сызығы', 'Подсветка профиля': 'Профиль жарығы', 'есть по одному': 'жеке таңдалғаны бар',
+  'Выбрать светильники по одному': 'Шамдарды жеке таңдау', 'Нажимайте на светильник в комнате — он перейдёт на выбранную клавишу': 'Бөлмедегі шамды басыңыз — ол таңдалған пернеге ауысады',
+  'Клавиша': 'Перне', 'Нажмите на светильник — он перейдёт на клавишу': 'Шамды басыңыз — ол мына пернеге ауысады:', 'Нажмите на клавишу, чтобы включить или выключить': 'Қосу не сөндіру үшін пернені басыңыз',
 };
 export const FCOLORS = [0x7f8c96, 0xc8b8a0, 0x4a4d52, 0x3f6b5a, 0xb5674a, 0x3d5a80, 0xc49a3a, 0xe8e4dc];
 // значки библиотеки (для сборки картинок img3d/lib/*.jpg): каждый предмет в своей клетке одного холста
@@ -490,29 +519,79 @@ function archUnit(wd, ht, wallMat) {
 }
 // ---------- пол и стены (выбор в 3D, хранится в комнате: room.floor, room.wallColor)
 export const FLOORS = [
-  { k: 'parquet', name: 'Паркет ёлочка', tex: 'herringbone_parquet', size: 1.8, rough: 0.75, lite: () => parquet(118) },
-  { k: 'laminate', name: 'Ламинат', tex: 'laminate_floor_02', size: 2.2, rough: 0.8, lite: () => parquet(150) },
-  { k: 'oak', name: 'Дуб', tex: 'white_oak_veneer', size: 1.4, rough: 0.7, lite: () => parquet(178) },
-  { k: 'marble', name: 'Мрамор', tex: 'marble_01', size: 2.4, rough: 0.55, lite: () => tiles() },
-  { k: 'tile', name: 'Плитка', tex: 'long_white_tiles', size: 1.2, rough: 0.35, lite: () => tiles() },
+  { k: 'parquet', avg: '#93704d', name: 'Паркет ёлочка', tex: 'herringbone_parquet', size: 1.8, rough: 0.75, rho: 0.19, lite: () => parquet(118) },
+  { k: 'laminate', avg: '#9c8064', name: 'Ламинат', tex: 'laminate_floor_02', size: 2.2, rough: 0.8, rho: 0.24, lite: () => parquet(150) },
+  { k: 'oak', avg: '#907962', name: 'Дуб', tex: 'white_oak_veneer', size: 1.4, rough: 0.7, rho: 0.21, lite: () => parquet(178) },
+  { k: 'marble', avg: '#b19d7a', name: 'Мрамор', tex: 'marble_01', size: 2.4, rough: 0.55, rho: 0.33, lite: () => tiles() },
+  { k: 'tile', avg: '#cdc6b6', name: 'Плитка', tex: 'long_white_tiles', size: 1.2, rough: 0.35, rho: 0.55, lite: () => tiles() },
 ];
+// оттенки пола (у одного ламината в магазине десятки цветов): s — насыщенность, b — яркость, m — оттенок поверх текстуры
+export const FSHADES = {
+  parquet: [['nat', 'Натуральный'], ['light', 'Светлый', { s: 0.6, b: 1.38 }], ['honey', 'Медовый', { s: 1.25, b: 1.08, m: '#ffd9a8' }], ['walnut', 'Орех', { s: 0.95, b: 0.62, m: '#f0c8a8' }], ['wenge', 'Венге', { s: 0.6, b: 0.34 }], ['gray', 'Серый', { s: 0.1, b: 1.08 }], ['white', 'Белёный', { s: 0.22, b: 1.72 }]],
+  laminate: [['nat', 'Натуральный'], ['light', 'Светлый дуб', { s: 0.55, b: 1.3, m: '#fff3e2' }], ['honey', 'Медовый', { s: 1.3, b: 0.95, m: '#ffd7a0' }], ['walnut', 'Орех', { s: 1.05, b: 0.6, m: '#e8bc98' }], ['wenge', 'Венге', { s: 0.55, b: 0.32 }], ['gray', 'Серый', { s: 0.08, b: 1.0 }], ['white', 'Белёный', { s: 0.2, b: 1.6 }]],
+  oak: [['nat', 'Натуральный'], ['bleach', 'Белёный', { s: 0.25, b: 1.62 }], ['cognac', 'Коньяк', { s: 1.35, b: 0.8, m: '#ffc890' }], ['smoke', 'Копчёный', { s: 0.7, b: 0.48 }], ['gray', 'Серый', { s: 0.1, b: 1.05 }], ['black', 'Тёмный', { s: 0.4, b: 0.25 }]],
+  marble: [['nat', 'Бежевый'], ['white', 'Белый', { s: 0.08, b: 1.28 }], ['cream', 'Кремовый', { s: 0.6, b: 1.18 }], ['gray', 'Серый', { s: 0, b: 0.82 }], ['black', 'Чёрный', { s: 0, b: 0.2 }]],
+  tile: [['nat', 'Белая'], ['beige', 'Бежевая', { s: 1, b: 0.98, m: '#efd9bd' }], ['gray', 'Серая', { s: 0, b: 0.75 }], ['sage', 'Оливковая', { s: 0, b: 0.85, m: '#c9d1b8' }], ['graphite', 'Графит', { s: 0, b: 0.3 }]],
+};
 export const WALLC = [['#f2efe9', 'Белый'], ['#e8dcc8', 'Беж'], ['#e6d3ad', 'Песок'], ['#d6d3cc', 'Серый'], ['#cfd6c9', 'Шалфей'], ['#cfdbe3', 'Голубой'], ['#e3cbbd', 'Пудра'], ['#8d9094', 'Графит']];
 const WALLP = ['#ffffff', '#f7f3ea', '#efe4cf', '#e9dcc0', '#dccbb0', '#cdb89a', '#b9a48a', '#9c8a75', '#eef0ec', '#dfe3dd', '#c7cfc2', '#a9b5a3', '#8a9a86', '#64705f', '#e7eef3', '#d3e0ea', '#b8cbdb', '#8fa9c2', '#5f7d99', '#3e5770', '#f6e3dc', '#ecc9bd', '#d9a58f', '#c47f66', '#f4ecd0', '#eadba5', '#d8c070', '#e4e1dc', '#c9c6c0', '#a9a7a2', '#7d7c79', '#55575a', '#2f3134'];
 const isHex = c => /^#[0-9a-f]{6}$/i.test(c || '');
-const floorKey = (room, kind) => FLOORS.some(f => f.k === room.floor) ? room.floor : kind === 'kit' ? 'marble' : kind === 'bed' ? 'laminate' : 'parquet';
+// ключ пола: «laminate» или «laminate:walnut» (вид и оттенок)
+const floorParse = key => { const [k, sh] = String(key || '').split(':'), F = FLOORS.find(f => f.k === k); if (!F) return null; const S = (FSHADES[k] || []).find(x => x[0] === sh); return { F, sh: S ? S[0] : 'nat', o: (S && S[2]) || null }; };
+const floorKey = (room, kind) => { const p = floorParse(room.floor); if (p) return p.F.k + (p.sh === 'nat' ? '' : ':' + p.sh); return kind === 'kit' ? 'marble' : kind === 'bed' ? 'laminate' : 'parquet'; };
+// оттенок в шейдере: цвет текстуры → насыщенность, яркость, тон (без новых картинок)
+function shadeMat(m, o) {
+  if (!o) return m;
+  const tint = new THREE.Color(o.m || '#ffffff').multiplyScalar(Math.pow(o.b ?? 1, 2.2));
+  m.onBeforeCompile = sh => {
+    sh.uniforms.uSat = { value: o.s ?? 1 }; sh.uniforms.uTint = { value: tint };
+    sh.fragmentShader = 'uniform float uSat;\nuniform vec3 uTint;\n' + sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n{ float gL = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)); diffuseColor.rgb = mix(vec3(gL), diffuseColor.rgb, uSat) * uTint; }');
+  };
+  m.customProgramCacheKey = () => 'fshade';
+  return m;
+}
+// сколько света отражает пол (для расчёта отражённого света в комнате)
+function floorRho(key) { const p = floorParse(key) || floorParse('parquet'), o = p.o; if (!o) return p.F.rho; const t = new THREE.Color(o.m || '#ffffff'), l = 0.2126 * t.r + 0.7152 * t.g + 0.0722 * t.b; return clamp(p.F.rho * Math.pow(o.b ?? 1, 2.2) * l, 0.02, 0.8); }
+function floorAvg(key) { // средний цвет пола
+  const p = floorParse(key) || floorParse('parquet'), c = new THREE.Color(p.F.avg), o = p.o; if (!o) return c;
+  const g = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b, s0 = o.s ?? 1; c.setRGB(g + (c.r - g) * s0, g + (c.g - g) * s0, g + (c.b - g) * s0).multiply(new THREE.Color(o.m || '#ffffff')).multiplyScalar(Math.pow(o.b ?? 1, 2.2)); return c;
+}
 function floorMat(key) {
-  const F = FLOORS.find(f => f.k === key) || FLOORS[0];
+  const p = floorParse(key) || floorParse('parquet'), F = p.F;
   const m = Q.tex ? pbr(F.tex, F.size, { rough: F.rough }) : new THREE.MeshStandardMaterial({ map: F.lite(), roughness: F.k === 'marble' || F.k === 'tile' ? 0.3 : 0.5 });
-  m.side = THREE.BackSide; m.shadowSide = THREE.DoubleSide; return m;
+  m.side = THREE.BackSide; m.shadowSide = THREE.DoubleSide; return shadeMat(m, p.o);
 }
 function setWallColor(mat, hex) { if (Q.tex) mat.color.set(hex); else { if (mat.map) mat.map.dispose(); mat.map = plaster(hex); mat.needsUpdate = true; } }
 // проём из чертежа: {kind: window|balcony|door|arch, wall, u (центр, м от угла wall), w, h, v, flip}
 export const OPN_DEF = { window: { w: 1.5, h: 1.5, v: 0.85 }, balcony: { w: 1.6, h: 2.2, v: 0 }, door: { w: 0.9, h: 2.1, v: 0 }, arch: { w: 1.0, h: 2.2, v: 0 } };
 
+// ---------- выключатели (одинаково в Android и iPhone): клавиши 1–4, на каждой — свои светильники, группой или по одному.
+// room.switches — JSON-строка {n: сколько клавиш, g: {вид: клавиша}, a: {светильник: клавиша}}; светильник — по месту на чертеже.
+const SWT = [['ch', 'Люстра'], ['sp', 'Софиты'], ['tr', 'Трек'], ['ln', 'Световая линия'], ['led', 'Подсветка профиля']];
+export const SWC = ['#ffc83d', '#5aa9ff', '#55c27a', '#f07fb5'];
+let SWOFF = null; // какие клавиши сейчас выключены (пока открыта эта комната; при смене режима 3D не сбрасывается)
+const swKey = (p, x, y) => p + ':' + (+x).toFixed(2) + ':' + (+y).toFixed(2);
+export function swGroups(room, prices) {
+  const by = Object.fromEntries(prices.map(p => [p.id, p])), out = {}, add = (t, k) => (out[t] = out[t] || []).push(k);
+  (room.lights || []).forEach(l => { const p = by[l.id]; if (!p || p.look === 'VENT') return; add(Fx3D.isChandelier(p) ? 'ch' : 'sp', swKey('l', l.x, l.y)); });
+  (room.tracks || []).forEach(t => { const p = by[t.trackId]; if (!p || p.category === 'CURTAIN' || !t.pts || t.pts.length < 2) return; if (p.look === 'LIGHT_LINE') add('ln', swKey('t', t.pts[0].x, t.pts[0].y)); else if (by[t.lampId]) add('tr', swKey('t', t.pts[0].x, t.pts[0].y)); });
+  if ((room.shape || []).some((_, i) => { const pr = by[R.wallProfile(room, i)]; return pr && pr.category === 'PROFILE' && pr.look === 'FLOATING'; })) add('led', 'led');
+  return SWT.filter(([t]) => out[t]).map(([t, name]) => ({ t, name, keys: out[t] }));
+}
+export function swParse(room, groups) {
+  let s = null; try { s = typeof room.switches === 'string' ? JSON.parse(room.switches) : room.switches; } catch (e) { }
+  if (!s || typeof s !== 'object') s = {};
+  const n = clamp(Math.round(+s.n || Math.min(3, Math.max(1, groups.length))), 1, 4), g = {}, a = {};
+  groups.forEach((x, i) => { const v = s.g ? +s.g[x.t] : 0; g[x.t] = v >= 1 && v <= n ? v : Math.min(i + 1, n); });
+  if (s.a) Object.keys(s.a).forEach(k => { const v = +s.a[k]; if (v >= 1 && v <= n) a[k] = v; });
+  return { n, g, a, of(t, k) { return this.a[k] || this.g[t] || 1; }, json() { return JSON.stringify({ n: this.n, g: this.g, a: this.a }); } };
+}
 function buildPro(room, prices, opts) {
   const by = Object.fromEntries(prices.map(p => [p.id, p])), shape = room.shape, n = shape.length, night = opts.night, kind = opts.kind || roomKind(room.name);
   const scene = new THREE.Scene(); scene.background = new THREE.Color(night ? 0x05070c : 0xdfe6ee);
-  const keys = [], picks = [];
+  const keys = [], picks = [], my3 = { relight: null, swApply: null };
+  const SWG = swGroups(room, prices), SW = swParse(room, SWG), SWE = new Map();
+  const swE = (t, k) => { const id = t + '|' + k; if (!SWE.has(id)) SWE.set(id, { t, k, lights: [], objs: [], vis: [], flux: 0, on: true }); return SWE.get(id); };
   let s = 0; for (let i = 0; i < n; i++) { const a = shape[i], b = shape[(i + 1) % n]; s += a.x * b.y - b.x * a.y; }
   const walls = [];
   for (let i = 0; i < n; i++) {
@@ -628,10 +707,10 @@ function buildPro(room, prices, opts) {
     const pr = by[R.wallProfile(room, i)], look = pr && pr.category === 'PROFILE' ? pr.look : 'STANDARD';
     const ia = { x: a.x + nx * 0.015, y: a.y + nz * 0.015 }, ib = { x: b.x + nx * 0.015, y: b.y + nz * 0.015 };
     if (look === 'FLOATING') {
-      scene.add(boxAlong(ia, ib, 0.02, 0.02, H - 0.03, new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffe0b0, emissiveIntensity: night ? 3 : 0.6 })));
+      const le = swE('led', 'led'), strip = boxAlong(ia, ib, 0.02, 0.02, H - 0.03, new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffe0b0, emissiveIntensity: night ? 3 : 0.6 })); scene.add(strip); le.objs.push(strip);
       const gl = new THREE.Mesh(new THREE.PlaneGeometry(len, 0.9), new THREE.MeshBasicMaterial({ color: night ? 0xffcf88 : 0xfff2dc, map: glow, transparent: true, opacity: night ? 0.4 : 0.12, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
-      gl.position.set(mid.x + nx * 0.004, H - 0.45, mid.y + nz * 0.004); gl.lookAt(mid.x + nx, H - 0.45, mid.y + nz); gl.userData.ptHide = true; scene.add(gl);
-      if (night) ledLights.push([mid.x + nx * 0.2, mid.y + nz * 0.2, len]);
+      gl.position.set(mid.x + nx * 0.004, H - 0.45, mid.y + nz * 0.004); gl.lookAt(mid.x + nx, H - 0.45, mid.y + nz); gl.userData.ptHide = true; scene.add(gl); le.vis.push(gl);
+      if (night) ledLights.push([mid.x + nx * 0.2, mid.y + nz * 0.2, len, le]);
     } else if (look === 'SHADOW') scene.add(boxAlong(ia, ib, 0.03, 0.012, H - 0.006, new THREE.MeshBasicMaterial({ color: 0x0a0a0a })));
     else scene.add(boxAlong(ia, ib, 0.03, 0.035, H - 0.018, new THREE.MeshStandardMaterial({ color: look === 'BAGUETTE_INSERT' ? 0xf2f2f2 : 0xffffff, roughness: 0.6 })));
   });
@@ -644,7 +723,9 @@ function buildPro(room, prices, opts) {
       const par = Fx3D.params(p), key = Fx3D.pick(p, (opts.models || {})[p.id]), lc = Fx3D.lightColor(par.kelvin), ch = Fx3D.isChandelier(p);
       if (Fx3D.mesh(key).ph) keys.push(key);
       fixture(g, key, par, night, lc);
-      if (ch) points.push([x, H - 0.5, z, lc, 1]); else spots.push([x, z, lc, 0.62]);
+      const e = swE(ch ? 'ch' : 'sp', swKey('l', l.x, l.y)); e.objs.push(g); g.userData.sw = e;
+      // софит: широкий мягкий луч, как у настоящих GX53/LED (≈600 лм), двойной — вдвое больше
+      if (ch) points.push([x, H - 0.5, z, lc, 1, e]); else spots.push([x, z, lc, 0.95, p.look === 'SPOT_DOUBLE' ? 5.4 : p.look === 'BH10' ? 3.4 : 3.0, 0.5, e]);
     }
     g.position.set(x, H, z); g.userData.id = p.id; scene.add(g); picks.push(g);
   });
@@ -652,13 +733,14 @@ function buildPro(room, prices, opts) {
   (room.tracks || []).forEach(t => {
     const p = by[t.trackId]; if (!p || t.pts.length < 2 || p.category === 'CURTAIN') return;
     const segs = Trk.segs(t), surface = p.look === 'TRACK_SURFACE';
-    segs.forEach(([a, b]) => { if (p.look === 'LIGHT_LINE') { scene.add(boxAlong(a, b, 0.035, 0.01, H - 0.004, lamp(night ? 3 : 1))); points.push([(a.x + b.x) / 2, H - 0.2, (a.y + b.y) / 2, 0xfff1d0, 0.5]); } else scene.add(boxAlong(a, b, surface ? 0.03 : 0.02, surface ? 0.04 : 0.012, H - (surface ? 0.02 : 0.006), black)); });
+    const te = swE(p.look === 'LIGHT_LINE' ? 'ln' : 'tr', swKey('t', t.pts[0].x, t.pts[0].y));
+    segs.forEach(([a, b]) => { if (p.look === 'LIGHT_LINE') { const lm = boxAlong(a, b, 0.035, 0.01, H - 0.004, lamp(night ? 3 : 1)); scene.add(lm); te.objs.push(lm); points.push([(a.x + b.x) / 2, H - 0.2, (a.y + b.y) / 2, 0xfff1d0, 0.5, te]); } else scene.add(boxAlong(a, b, surface ? 0.03 : 0.02, surface ? 0.04 : 0.012, H - (surface ? 0.02 : 0.006), black)); });
     const lp = by[t.lampId]; if (!lp || p.look === 'LIGHT_LINE') return;
     Trk.lampPoints(t).forEach(([q, d]) => {
       const g = new THREE.Group();
-      if (lp.look === 'LINEAR') { g.add(boxAlong({ x: -d[0] * 0.15, y: -d[1] * 0.15 }, { x: d[0] * 0.15, y: d[1] * 0.15 }, 0.025, 0.02, -0.04, black)); g.add(boxAlong({ x: -d[0] * 0.14, y: -d[1] * 0.14 }, { x: d[0] * 0.14, y: d[1] * 0.14 }, 0.018, 0.004, -0.051, lamp(night ? 3 : 0.8))); spots.push([q.x, q.y, 0xfff1d0, 0.9, 0.06]); }
-      else { const c = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.12, 20), black); c.position.y = -0.08; g.add(c); const e = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.005, 20), lamp(night ? 3 : 0.8)); e.position.y = -0.142; g.add(e); spots.push([q.x, q.y, 0xfff1d0, 0.42, 0.15]); }
-      g.position.set(q.x, H, q.y); g.userData.id = lp.id; scene.add(g); picks.push(g);
+      if (lp.look === 'LINEAR') { g.add(boxAlong({ x: -d[0] * 0.15, y: -d[1] * 0.15 }, { x: d[0] * 0.15, y: d[1] * 0.15 }, 0.025, 0.02, -0.04, black)); g.add(boxAlong({ x: -d[0] * 0.14, y: -d[1] * 0.14 }, { x: d[0] * 0.14, y: d[1] * 0.14 }, 0.018, 0.004, -0.051, lamp(night ? 3 : 0.8))); spots.push([q.x, q.y, 0xfff1d0, 0.9, 4, 0.6, te]); }
+      else { const c = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.12, 20), black); c.position.y = -0.08; g.add(c); const e = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.005, 20), lamp(night ? 3 : 0.8)); e.position.y = -0.142; g.add(e); spots.push([q.x, q.y, 0xfff1d0, 0.42, 12, 0.7, te]); }
+      g.position.set(q.x, H, q.y); g.userData.id = lp.id; g.userData.sw = te; te.objs.push(g); scene.add(g); picks.push(g);
     });
   });
   // ---- подшторники и шторы
@@ -686,20 +768,44 @@ function buildPro(room, prices, opts) {
     // мягкий свет от окна
     const sky = new THREE.SpotLight(0xdbe8ff, 18, 0, 1.2, 1, 1.4); sky.position.set(wc.x + winWall.nx * 0.1, 1.7, wc.y + winWall.nz * 0.1); sky.target.position.set(wc.x + winWall.nx * 3, 0.6, wc.y + winWall.nz * 3); scene.add(sky, sky.target);
   } else {
-    // ночью: рассеянный тёплый свет, отражённый от стен и полотна (в настоящей комнате верх стен между софитами не бывает чёрным)
-    { const [bw0, bd0] = Geo.bounds(shape), pw0 = spots.length + points.length * 2.5 + ledLights.length * 2; scene.add(new THREE.HemisphereLight(0xfff0de, 0x5a4636, Math.min(0.5, 0.1 + 0.11 * pw0 / Math.max(4, bw0 * bd0)))); }
-    const maxShadow = opts.shadows ?? 6; let sh = 0;
-    spots.forEach(([x, z, c, ang, k = 1]) => {
-      const sp = new THREE.SpotLight(c, 4.2 * (k === 1 ? 1 : 1.3), 0, ang, 0.85, 2); sp.position.set(x, H - 0.03, z); sp.target.position.set(x, 0, z); scene.add(sp, sp.target);
+    // НОЧЬ — свет как в жизни: каждый светильник даёт свой световой поток (люмены), прямой свет — от самих светильников (с тенями),
+    // а свет, отражённый от потолка, стен и пола, считается по формуле многократных отражений: E = Φ·ρ / (S·(1−ρ)).
+    // Масштаб: 1 ед. потока ≈ 160 лм (софит GX53 ≈ 600 лм, люстра ≈ 5000 лм, LED-профиль ≈ 300 лм/м).
+    // 1 ед. потока ≈ 130 лм: софит ≈ 600 лм, люстра ≈ 4000 лм, стаканчик на треке ≈ 450 лм узким лучом, LED-профиль ≈ 300 лм/м
+    const maxShadow = opts.shadows ?? 6; let sh = 0, flux = 0;
+    spots.forEach(([x, z, c, ang, I, pen, e]) => {
+      const sp = new THREE.SpotLight(c, I, 0, ang, pen, 2); sp.position.set(x, H - 0.03, z); sp.target.position.set(x, 0, z); scene.add(sp, sp.target);
       if (sh < maxShadow) { sp.castShadow = true; sp.shadow.mapSize.set(512, 512); sp.shadow.bias = -0.0006; sp.shadow.radius = 3; sp.shadow.camera.near = 0.05; sh++; }
-      // видимых «лучей-конусов» больше нет: в комнате без дыма их не видно, они выглядели неестественно
+      e.lights.push([sp, I]); e.flux += I * 2 * Math.PI * (1 - Math.cos(ang * (1 - pen / 2)));
     });
-    points.forEach(([x, y, z, c, k]) => { const pl = new THREE.PointLight(c, 2.6 * k, 0, 2); pl.position.set(x, y, z); if (k === 1) { pl.castShadow = true; pl.shadow.mapSize.set(512, 512); pl.shadow.bias = -0.002; pl.shadow.radius = 4; } scene.add(pl); });
-    { const c0 = Lights.center(shape), [bw, bd] = Geo.bounds(shape), area = Math.max(4, bw * bd), pw = spots.length + points.length * 2.5 + ledLights.length * 2; const bl = new THREE.PointLight(0xffe4c4, 1.7 * pw / area, 0, 1); bl.position.set(c0.x, 0.4, c0.y); scene.add(bl); } // свет, отражённый от пола
-    ledLights.forEach(([x, z, len]) => { const pl = new THREE.PointLight(0xffd59a, 0.12 * len, 0, 2); pl.position.set(x, H - 0.15, z); scene.add(pl); });
-    if (kind === 'bed') scene.traverse(o => { if (o.material && o.material.emissiveIntensity === 1.2 && o.geometry.type === 'CylinderGeometry') { const wp = new THREE.Vector3(); o.getWorldPosition(wp); const pl = new THREE.PointLight(0xffc985, 1.6, 0, 2); pl.position.copy(wp); scene.add(pl); } });
+    points.forEach(([x, y, z, c, k, e]) => { const pl = new THREE.PointLight(c, 2.6 * k, 0, 2); pl.position.set(x, y, z); if (k === 1) { pl.castShadow = true; pl.shadow.mapSize.set(512, 512); pl.shadow.bias = -0.002; pl.shadow.radius = 4; } scene.add(pl); e.lights.push([pl, 2.6 * k]); e.flux += 2.6 * k * 4 * Math.PI; });
+    ledLights.forEach(([x, z, len, e]) => { const pl = new THREE.PointLight(0xffd59a, 0.12 * len, 0, 2); pl.position.set(x, H - 0.15, z); scene.add(pl); e.lights.push([pl, 0.12 * len]); e.flux += 2.3 * len; });
+    if (kind === 'bed') scene.traverse(o => { if (o.material && o.material.emissiveIntensity === 1.2 && o.geometry.type === 'CylinderGeometry') { const wp = new THREE.Vector3(); o.getWorldPosition(wp); const pl = new THREE.PointLight(0xffc985, 1.6, 0, 2); pl.position.copy(wp); scene.add(pl); flux += 1.6 * 4 * Math.PI * 0.6; } });
+    // отражённый свет: потолок, стены, пол — по их цвету
+    const Af = Math.max(1, Geo.area(shape)), Aw = W.reduce((t, w) => t + w.len, 0) * H, A = 2 * Af + Aw, lum = c => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+    const rhoC = clamp(lum(col) * 0.9, 0.03, 0.9), unit = c => c.clone().multiplyScalar(1 / Math.max(c.r, c.g, c.b, 1e-3));
+    const hemi = new THREE.HemisphereLight(0xfff0de, 0xffe6cc, 0); scene.add(hemi);
+    my3.relight = (wh, fk) => {
+      const wc = new THREE.Color(wh), rhoW = clamp(lum(wc) * 0.88, 0.03, 0.9), rhoF = floorRho(fk), rho = (Af * rhoC + Aw * rhoW + Af * rhoF) / A;
+      let F = flux; SWE.forEach(e => { if (e.on) F += e.flux; });
+      const Eind = F * rho / (A * (1 - rho)), Efl = F * 0.7 / Af + Eind;
+      hemi.intensity = Eind;
+      // свет сверху (на пол) — от потолка и стен, снизу (на потолок) — от пола и стен: берёт их оттенок
+      hemi.color.set(0xfff0de).lerp(unit(wc), 0.35); hemi.groundColor.set(0xffe6cc).lerp(unit(floorAvg(fk)), 0.45).lerp(unit(wc), 0.25);
+      // глаз привыкает к свету лишь отчасти: светильников мало — комната темнее, много — ярче
+      return 1.05 * clamp(Math.pow(6 / Math.max(Efl, 0.05), 0.35), 0.85, 1.8);
+    };
   }
-  return { scene, keys, reflector, picks, win: winAt || (winWall ? { x: winWall.mid.x, y: winWall.mid.y } : null), furnObjs, fmode, walls: W, look: { wallMat, floor, kind, fkey, wallHex } };
+  // выключатель: свет и свечение плафонов гаснут без перестройки сцены
+  my3.swApply = isOn => SWE.forEach(e => {
+    const on = !!isOn(e.t, e.k); e.on = on; e.lights.forEach(([L, I]) => { L.intensity = on ? I : 0; }); e.vis.forEach(o => { o.visible = on; });
+    e.objs.forEach(o => o.traverse(m => {
+      if (!m.isMesh || !m.material || m.material.emissiveIntensity === undefined) return;
+      if (m.userData.ei === undefined) { if (!(m.material.emissiveIntensity > 0)) return; m.material = m.material.clone(); m.userData.ei = m.material.emissiveIntensity; }
+      m.material.emissiveIntensity = on ? m.userData.ei : 0;
+    }));
+  });
+  return { scene, keys, reflector, picks, win: winAt || (winWall ? { x: winWall.mid.x, y: winWall.mid.y } : null), furnObjs, fmode, walls: W, look: { wallMat, floor, kind, fkey, wallHex, relight: my3.relight, sw: { groups: SWG, SW, entries: SWE, apply: my3.swApply } } };
 }
 
 
@@ -773,6 +879,10 @@ export async function open3D(host, room, prices, opts, onPick) {
   const ps = renderer.getDrawingBufferSize(new THREE.Vector2()); opts.rw = Math.min(ps.x, 1280); opts.rh = Math.min(ps.y, 1280); opts.shadows = L.shadows;
   PEND.length = 0;
   const { scene, keys, picks, win, furnObjs, fmode, walls, look } = buildPro(room, prices, opts);
+  const swOff0 = new Set(SWOFF && SWOFF.id === room.id ? SWOFF.off : []); SWOFF = { id: room.id, off: [...swOff0] };
+  const swAll = () => look.sw.apply((t, k) => !swOff0.has(look.sw.SW.of(t, k))); swAll();
+  // ночью яркость считается по включённым светильникам комнаты (и меняется вместе с цветом стен и пола)
+  if (opts.night && look.relight) renderer.toneMappingExposure = look.relight(look.wallHex, look.fkey);
   const autoFov = () => opts.fov || (opts.inside ? (cam.aspect < 1 ? 78 : 58) : 50);
   const cam = new THREE.PerspectiveCamera(50, W / Hh, 0.05, 80); cam.fov = autoFov(); cam.updateProjectionMatrix();
   Object.assign(my, { renderer, scene, cam, level, night: !!opts.night, alive: true, envRT });
@@ -797,17 +907,18 @@ export async function open3D(host, room, prices, opts, onPick) {
   if (L.ao || L.bloom) {
     const rt = new THREE.WebGLRenderTarget(ps.x, ps.y, { type: THREE.HalfFloatType, samples: L.msaa });
     comp = new EffectComposer(renderer, rt); comp.setPixelRatio(dpr); comp.setSize(W, Hh); comp.addPass(new RenderPass(scene, cam));
-    if (L.ao) { const ao = new GTAOPass(scene, cam, ps.x, ps.y); ao.updateGtaoMaterial({ radius: 0.5, distanceExponent: 1.6, thickness: 1.2, scale: 1.1, samples: 12 }); ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 12 }); ao.blendIntensity = opts.night ? 0.85 : 1.0; comp.addPass(ao); }
+    if (L.ao) { const ao = new GTAOPass(scene, cam, ps.x, ps.y); ao.updateGtaoMaterial({ radius: 0.5, distanceExponent: 1.6, thickness: 1.2, scale: 1.1, samples: 12 }); ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 12 }); ao.blendIntensity = opts.night ? 0.7 : 1.0; comp.addPass(ao); }
     if (L.bloom) comp.addPass(new UnrealBloomPass(new THREE.Vector2(ps.x, ps.y), opts.night ? 0.28 : 0.12, 0.4, opts.night ? 1.6 : 1.4));
     comp.addPass(new OutputPass());
   }
   my.comp = comp;
-  const full = () => { if (!my.alive || my.paused) return; scene.traverse(o => { if (o.isMesh && o.material && (o.material.transparent || o.material.blending === THREE.AdditiveBlending)) o.userData.noAO = true; }); comp ? comp.render() : renderer.render(scene, cam); };
-  const fast = () => { if (!my.alive || my.paused) return; renderer.render(scene, cam); };
+  const full = () => { if (!my.alive || my.paused) return; scene.traverse(o => { if (o.isMesh && o.material && (o.material.transparent || o.material.blending === THREE.AdditiveBlending)) o.userData.noAO = true; }); comp ? comp.render() : renderer.render(scene, cam); my.post && my.post(); };
+  const fast = () => { if (!my.alive || my.paused) return; renderer.render(scene, cam); my.post && my.post(); };
   my.full = full;
   // первый кадр сразу, потом — когда догрузятся текстуры и модели
   fast();
   await Promise.all(PEND.concat(keys.map(k => Fx3D.loadPH(k)))); await new Promise(r => setTimeout(r, 30)); if (!my.alive) return my;
+  swAll(); // модели люстр догрузились — их плафоны тоже гаснут
   scene.traverse(o => { if (o.isLight && o.castShadow) { const big = o.isDirectionalLight, sz = big ? L.sun : L.spot; o.shadow.mapSize.set(sz, sz); if (o.shadow.map) { o.shadow.map.dispose(); o.shadow.map = null; } } });
   renderer.shadowMap.needsUpdate = true; full();
   // рисуем только когда двигают; после остановки — кадр полного качества
@@ -820,7 +931,7 @@ export async function open3D(host, room, prices, opts, onPick) {
   const ray = new THREE.Raycaster(); let down = null;
   renderer.domElement.addEventListener('pointerdown', ev => { down = { x: ev.clientX, y: ev.clientY }; kick(); });
   renderer.domElement.addEventListener('pointerup', ev => {
-    if (!down || Math.hypot(ev.clientX - down.x, ev.clientY - down.y) > 6) return; const r = renderer.domElement.getBoundingClientRect();
+    if (!down || Math.hypot(ev.clientX - down.x, ev.clientY - down.y) > 6) return; if (my.swTap && my.swTap(ev)) return; const r = renderer.domElement.getBoundingClientRect();
     ray.setFromCamera(new THREE.Vector2((ev.clientX - r.left) / r.width * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1), cam);
     my.unsel && my.unsel();
     const hit = ray.intersectObjects(picks, true)[0]; let o = hit && hit.object; while (o && !o.userData.id) o = o.parent; onPick && onPick(o ? o.userData.id : null);
@@ -878,10 +989,35 @@ export async function open3D(host, room, prices, opts, onPick) {
   // ---------- пол и стены: меняются сразу, без перестройки сцены
   const LK = { open: false, pal: false, floor: look.fkey, wall: isHex(room.wallColor) ? room.wallColor.toLowerCase() : null };
   const emitLook = () => opts.onLook && opts.onLook({ floor: LK.floor, wallColor: LK.wall });
-  const setFloor = k => { if (k === LK.floor) return; LK.floor = k; const m0 = look.floor.material; look.floor.material = floorMat(k); m0.dispose(); emitLook(); ui(); settle(); };
-  const setWall = c => { c = c.toLowerCase(); LK.wall = c; setWallColor(look.wallMat, c); emitLook(); ui(); settle(); };
+  const setFloor = k => { if (!floorParse(k) || k === LK.floor) return; LK.floor = k; const m0 = look.floor.material; look.floor.material = floorMat(k); m0.dispose(); relit(); emitLook(); ui(); settle(); };
+  const relit = () => { if (my.night && look.relight) renderer.toneMappingExposure = look.relight(LK.wall || look.wallHex, LK.floor); };
+  const setWall = c => { c = c.toLowerCase(); LK.wall = c; setWallColor(look.wallMat, c); relit(); emitLook(); ui(); settle(); };
   const setMode = m => { if (m === FS.mode) return ui(); FS.mode = m; emit(); open3D(host, { ...room, furn: { mode: m, items: FS.items }, floor: LK.floor, wallColor: LK.wall }, prices, opts, onPick); };
+  // ---------- выключатели: клавиша гасит/включает свои светильники; что на какой клавише — группой или по одному
+  const SG = look.sw, SW = SG.SW, KN = () => Array.from({ length: SW.n }, (_, i) => i + 1);
+  const SWS = { open: false, pick: false, cur: 1, off: swOff0, anc: [], lab: null };
+  const swRun = () => { SWOFF = { id: room.id, off: [...SWS.off] }; SG.apply((t, k) => !SWS.off.has(SW.of(t, k))); relit(); settle(); };
+  const emitSw = () => opts.onSwitch && opts.onSwitch(SW.json());
+  const swN = n => { SW.n = n; Object.keys(SW.g).forEach(t => { if (SW.g[t] > n) SW.g[t] = n; }); Object.keys(SW.a).forEach(k => { if (SW.a[k] > n) delete SW.a[k]; }); [...SWS.off].forEach(k => { if (k > n) SWS.off.delete(k); }); if (SWS.cur > n) SWS.cur = n; emitSw(); swRun(); };
+  const swGroup = (t, key) => { const gr = SG.groups.find(x => x.t === t); if (!gr) return; SW.g[t] = key; gr.keys.forEach(k => delete SW.a[k]); emitSw(); swRun(); };
+  // режим «по одному»: у каждого светильника — кружок с номером клавиши; нажатие переносит его на выбранную клавишу
+  const swPick = on => {
+    SWS.pick = on; if (SWS.lab) { SWS.lab.remove(); SWS.lab = null; } my.post = null; SWS.anc = [];
+    if (!on) return kick();
+    SG.entries.forEach(e => { if (e.t === 'led' || !e.objs.length) return; const b = new THREE.Box3(); e.objs.forEach(o => b.expandByObject(o)); if (b.isEmpty()) return; SWS.anc.push({ e, p: b.getCenter(new THREE.Vector3()) }); });
+    SWS.lab = document.createElement('div'); SWS.lab.className = 'p3f p3f-nl'; host.insertBefore(SWS.lab, ui0);
+    const v = new THREE.Vector3();
+    my.post = () => { if (!SWS.lab) return; const w = host.clientWidth, h = host.clientHeight; SWS.lab.innerHTML = SWS.anc.map(a => { v.copy(a.p).project(cam); if (v.z > 1 || Math.abs(v.x) > 1.05 || Math.abs(v.y) > 1.05) return ''; const key = SW.of(a.e.t, a.e.k); return `<b class="${SWS.off.has(key) ? 'off' : ''}" style="left:${((v.x + 1) / 2 * w).toFixed(1)}px;top:${((1 - v.y) / 2 * h).toFixed(1)}px;background:${SWC[key - 1]}">${key}</b>`; }).join(''); };
+    kick(); my.post();
+  };
+  my.swTap = ev => {
+    if (!SWS.pick) return false; const r = renderer.domElement.getBoundingClientRect(), x = ev.clientX - r.left, y = ev.clientY - r.top, v = new THREE.Vector3(); let best = null;
+    SWS.anc.forEach(a => { v.copy(a.p).project(cam); if (v.z > 1) return; const d = Math.hypot((v.x + 1) / 2 * r.width - x, (1 - v.y) / 2 * r.height - y); if (d < 42 && (!best || d < best.d)) best = { d, a }; });
+    if (best) { const e = best.a.e; if (SW.g[e.t] === SWS.cur) delete SW.a[e.k]; else SW.a[e.k] = SWS.cur; emitSw(); swRun(); my.post && my.post(); }
+    return true;
+  };
   fp.pointerdown = ev => {
+    if (SWS.pick) return;
     if (FS.drag) { ev.stopImmediatePropagation(); return; }
     if (FS.mode !== 'own' || FS.lib) return; const id = furnAt(ev); if (!id) return;
     ev.stopImmediatePropagation(); ev.preventDefault();
@@ -910,12 +1046,24 @@ export async function open3D(host, room, prices, opts, onPick) {
     const it = FS.sel && FS.items.find(i => i.id === FS.sel), L = it && LIB.find(x => x.id === it.t);
     let h = '';
     if (LK.open) {
-      const land = host.clientWidth > host.clientHeight, cur = LK.wall, own = cur && !WALLC.some(([c]) => c === cur);
+      const land = host.clientWidth > host.clientHeight, cur = LK.wall, own = cur && !WALLC.some(([c]) => c === cur), fp0 = floorParse(LK.floor) || floorParse('parquet'), shN = ((FSHADES[fp0.F.k] || []).find(x => x[0] === fp0.sh) || [0, ''])[1];
       h += `<div class="p3f-p${land ? ' land' : ''}"${land && opts.padTop ? ` style="top:${opts.padTop}px"` : ''}><div class="p3f-h"><b>🎨 ${tr('Пол и стены')}</b><button data-f="lookx">✓ ${tr('Готово')}</button></div>
-        ${LK.pal ? `<button class="p3f-fx" data-f="pal">${tr('Пол')}: ${tr(FLOORS.find(f => f.k === LK.floor).name)} ▾</button>` : `<div class="p3f-q">${tr('Пол')}</div><div class="p3f-r">${FLOORS.map(f => `<button class="fl${LK.floor === f.k ? ' on' : ''}" data-f="floor" data-v="${f.k}"><i style="background-image:url(tex3d/${f.tex}_diff.jpg)"></i>${tr(f.name)}</button>`).join('')}</div>`}
+        ${LK.pal ? `<button class="p3f-fx" data-f="pal">${tr('Пол')}: ${tr(fp0.F.name)} · ${tr(shN)} ▾</button>` : `<div class="p3f-q">${tr('Пол')}</div><div class="p3f-r">${FLOORS.map(f => `<button class="fl${fp0.F.k === f.k ? ' on' : ''}" data-f="floor" data-v="${f.k}"><i style="background-image:url(tex3d/${f.tex}_diff.jpg)"></i>${tr(f.name)}</button>`).join('')}</div>
+        <div class="p3f-q">${tr('Оттенок')} <small>${tr(shN)}</small></div><div class="p3f-r">${(FSHADES[fp0.F.k] || []).map(([id, nm, o]) => `<button class="fs${fp0.sh === id ? ' on' : ''}" data-f="fshade" data-v="${id}"><i style="background-image:url(tex3d/${fp0.F.tex}_diff.jpg)${o ? `;filter:saturate(${o.s ?? 1}) brightness(${o.b ?? 1})` : ''}">${o && o.m ? `<u style="background:${o.m}"></u>` : ''}</i>${tr(nm)}</button>`).join('')}</div>`}
         <div class="p3f-q">${tr('Стены')} <small>${tr('цвет краски')}</small></div><div class="p3f-r">${WALLC.map(([c, n]) => `<button class="wc${cur === c ? ' on' : ''}" data-f="wall" data-v="${c}"><i style="background:${c}"></i>${tr(n)}</button>`).join('')}<button class="wc add${own || LK.pal ? ' on' : ''}" data-f="pal"><i${own ? ` style="background:${cur}"` : ''}></i>${tr('Свой')}</button></div>
         ${LK.pal ? `<div class="p3f-pal">${WALLP.map(c => `<i data-f="wall" data-v="${c}" style="background:${c}"${cur === c ? ' class="on"' : ''}></i>`).join('')}</div>` : ''}
         ${opts.onPlan ? `<button class="p3f-lk" data-f="plan"><span>🪟 ${tr('Окна и двери')}<small>${tr('Ставятся на чертеже: стена, место, размер')}</small></span><span>›</span></button>` : ''}</div>`;
+    } else if (SWS.open) {
+      const land = host.clientWidth > host.clientHeight;
+      h += `<div class="p3f-p${land ? ' land' : ''}"${land && opts.padTop ? ` style="top:${opts.padTop}px"` : ''}><div class="p3f-h"><b>💡 ${tr('Выключатели')}</b><button data-f="swx">✓ ${tr('Готово')}</button></div>
+        <div class="p3f-sw">${KN().map(i => `<button data-f="swt" data-v="${i}" class="${SWS.off.has(i) ? 'off' : ''}" style="color:${SWC[i - 1]}"><i style="background:${SWC[i - 1]}"></i><b style="color:#1d2430">${i}</b><small>${tr(SWS.off.has(i) ? 'выкл' : 'вкл')}</small></button>`).join('')}</div>
+        <div class="p3f-q"><small>${tr('Нажмите на клавишу, чтобы включить или выключить')}</small></div>
+        <div class="p3f-q">${tr('Клавиш на выключателе')}</div><div class="p3f-kn">${[1, 2, 3, 4].map(n => `<button data-f="swn" data-v="${n}" class="${SW.n === n ? 'on' : ''}">${n}</button>`).join('')}</div>
+        <div class="p3f-q">${tr('Что на какой клавише')}</div>
+        ${SG.groups.map(gr => { const mix = gr.keys.some(k => SW.a[k] && SW.a[k] !== SW.g[gr.t]); return `<div class="p3f-gr"><span>${tr(gr.name)}${gr.keys.length > 1 ? ` · ${gr.keys.length}` : ''}${mix ? `<small>${tr('есть по одному')}</small>` : ''}</span><span>${KN().map(i => `<button data-f="swg" data-v="${gr.t}|${i}"${SW.g[gr.t] === i ? ` style="background:${SWC[i - 1]}"` : ''}>${i}</button>`).join('')}</span></div>`; }).join('')}
+        ${SG.entries.size > 1 && SW.n > 1 ? `<button class="p3f-lk" data-f="swp"><span>👆 ${tr('Выбрать светильники по одному')}<small>${tr('Нажимайте на светильник в комнате — он перейдёт на выбранную клавишу')}</small></span><span>›</span></button>` : ''}</div>`;
+    } else if (SWS.pick) {
+      h += `<div class="p3f-s"><span class="nm">👆 ${tr('Клавиша')}</span>${KN().map(i => `<button class="k" data-f="swc" data-v="${i}"${SWS.cur === i ? ` style="background:${SWC[i - 1]}"` : ''}>${i}</button>`).join('')}<button data-f="swpx" class="on">✓ ${tr('Готово')}</button></div><div class="p3f-t" style="top:auto;bottom:58px">${tr('Нажмите на светильник — он перейдёт на клавишу')} ${SWS.cur}</div>`;
     } else if (FS.lib) {
       const cats = [...new Set(LIB.map(x => x.cat))], c = FS.cat;
       h += `<div class="p3f-l"><div class="p3f-h"><b>${tr('Добавить мебель')}</b><button data-f="libx">✕</button></div><div class="p3f-k"><button data-f="cat" data-v="" class="${c ? '' : 'on'}">${tr('Все')} · ${LIB.length}</button>${cats.map(k => `<button data-f="cat" data-v="${k}" class="${c === k ? 'on' : ''}">${tr(k)}</button>`).join('')}</div><div class="p3f-g">${LIB.filter(x => !c || x.cat === c).map(x => `<button data-f="add" data-v="${x.id}"><img src="img3d/lib/${x.id}.jpg" alt="">${tr(x.name)}<small>${x.size}</small></button>`).join('')}</div></div>`;
@@ -924,7 +1072,7 @@ export async function open3D(host, room, prices, opts, onPick) {
       if (!FS.tipDone) h += `<div class="p3f-t">${tr('Тяните предмет пальцем, чтобы передвинуть. У стены он сам развернётся.')}</div>`;
     } else {
       if (FS.menu) h += `<div class="p3f-m">${[['auto', 'Пример по типу комнаты'], ['own', 'Своя расстановка'], ['off', 'Без мебели']].map(([k, t]) => `<div data-f="mode" data-v="${k}">${FS.mode === k ? '✓ ' : ''}${tr(t)}</div>`).join('')}</div>`;
-      h += `<div class="p3f-b"><button data-f="menu" class="${FS.menu ? 'on' : ''}">🛋 ${tr({ auto: 'Мебель: пример', own: 'Своя мебель', off: 'Без мебели' }[FS.mode])} ▾</button>${FS.mode === 'own' ? `<button data-f="lib" class="on">＋ ${tr('Добавить')}</button>` : ''}${opts.lookUI !== false ? `<button data-f="look">🎨 ${tr('Пол и стены')}</button>` : ''}</div>`;
+      h += `<div class="p3f-b"><button data-f="menu" class="${FS.menu ? 'on' : ''}">🛋 ${tr({ auto: 'Мебель: пример', own: 'Своя мебель', off: 'Без мебели' }[FS.mode])} ▾</button>${FS.mode === 'own' ? `<button data-f="lib" class="on">＋ ${tr('Добавить')}</button>` : ''}${opts.lookUI !== false ? `<button data-f="look">🎨 ${tr('Пол и стены')}</button>` : ''}${SG.groups.length ? `<button data-f="sw"${SWS.off.size ? ' class="on"' : ''}>💡 ${tr('Выключатели')}${SWS.off.size ? ` · ${SWS.off.size} ${tr('выкл')}` : ''}</button>` : ''}</div>`;
       if (FS.mode === 'own' && !FS.items.length) h += `<div class="p3f-t">${tr('Нажмите «＋ Добавить», чтобы поставить свою мебель')}</div>`;
     }
     ui0.innerHTML = h;
@@ -937,12 +1085,21 @@ export async function open3D(host, room, prices, opts, onPick) {
     else if (cam.view && cam.view.enabled) cam.clearViewOffset(); else return;
     cam.updateProjectionMatrix(); kick();
   };
-  my.lookOff = () => { if (LK.open) { LK.open = false; LK.pal = false; ui(); cam.clearViewOffset(); cam.updateProjectionMatrix(); } };
+  my.lookOff = () => { const was = LK.open || SWS.open || SWS.pick; if (SWS.pick) swPick(false); if (was) { LK.open = false; LK.pal = false; SWS.open = false; ui(); cam.clearViewOffset(); cam.updateProjectionMatrix(); } };
   ui0.addEventListener('click', ev => {
     const b = ev.target.closest('[data-f]'); if (!b) return; ev.stopPropagation(); const k = b.dataset.f, v = b.dataset.v;
-    if (k === 'look') { LK.open = true; FS.menu = false; if (FS.sel) select(null); }
+    if (k === 'look') { LK.open = true; SWS.open = false; FS.menu = false; if (FS.sel) select(null); }
     else if (k === 'lookx') { LK.open = false; LK.pal = false; }
-    else if (k === 'floor') return setFloor(v);
+    else if (k === 'floor') { const p0 = floorParse(LK.floor), keep = p0 && p0.sh !== 'nat' && (FSHADES[v] || []).some(x => x[0] === p0.sh); return setFloor(keep ? v + ':' + p0.sh : v); }
+    else if (k === 'fshade') { const p0 = floorParse(LK.floor) || floorParse('parquet'); return setFloor(p0.F.k + (v === 'nat' ? '' : ':' + v)); }
+    else if (k === 'sw') { SWS.open = true; LK.open = false; LK.pal = false; FS.menu = false; if (FS.sel) select(null); }
+    else if (k === 'swx') SWS.open = false;
+    else if (k === 'swt') { const i = +v; if (SWS.off.has(i)) SWS.off.delete(i); else SWS.off.add(i); swRun(); }
+    else if (k === 'swn') swN(+v);
+    else if (k === 'swg') { const [t, i] = v.split('|'); swGroup(t, +i); }
+    else if (k === 'swp') { SWS.open = false; SWS.cur = Math.min(SWS.cur, SW.n); swPick(true); }
+    else if (k === 'swc') { SWS.cur = +v; }
+    else if (k === 'swpx') { swPick(false); SWS.open = true; }
     else if (k === 'wall') return setWall(v);
     else if (k === 'pal') LK.pal = !LK.pal;
     else if (k === 'plan') { LK.open = false; ui(); return opts.onPlan && opts.onPlan(); }
@@ -961,7 +1118,7 @@ export async function open3D(host, room, prices, opts, onPick) {
   });
   ['pointerdown', 'touchstart', 'wheel'].forEach(t => ui0.addEventListener(t, ev => { if (ev.target !== ui0) ev.stopPropagation(); }, { passive: true }));
   if (opts.furnUI !== false) ui();
-  const ro = new ResizeObserver(() => { const w = host.clientWidth, h = host.clientHeight; if (!w || !h || my.paused || !my.alive) return; renderer.setSize(w, h); comp && comp.setSize(w, h); cam.aspect = w / h; cam.fov = autoFov(); if (cam.view && cam.view.enabled) cam.setViewOffset(w, h, cam.view.offsetX, cam.view.offsetY, w, h); cam.updateProjectionMatrix(); full(); if (LK.open) ui(); }); ro.observe(host); my.ro = ro;
+  const ro = new ResizeObserver(() => { const w = host.clientWidth, h = host.clientHeight; if (!w || !h || my.paused || !my.alive) return; renderer.setSize(w, h); comp && comp.setSize(w, h); cam.aspect = w / h; cam.fov = autoFov(); if (cam.view && cam.view.enabled) cam.setViewOffset(w, h, cam.view.offsetX, cam.view.offsetY, w, h); cam.updateProjectionMatrix(); full(); if (LK.open || SWS.open) ui(); }); ro.observe(host); my.ro = ro;
   my.ready = true; if (opts.onReady) opts.onReady({ level });
   return my;
 }
