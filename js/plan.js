@@ -36,6 +36,50 @@ function wallStylesOf(pts, wp, wc, wl, prices, defProfile) {
   });
 }
 
+// ---------- окна и двери (№84): {id, kind, wall, u, w, h, v, flip}; u — центр проёма, м от угла wall ----------
+const OPK = { window: ['🪟 Окно', 'Окно'], balcony: ['Балконный блок', 'Балк. блок'], door: ['🚪 Дверь', 'Дверь'], arch: ['Арка / проём', 'Проём'] };
+const OPD = { window: { w: 1.5, h: 1.5, v: 0.85 }, balcony: { w: 1.6, h: 2.2, v: 0 }, door: { w: 0.9, h: 2.1, v: 0 }, arch: { w: 1.0, h: 2.2, v: 0 } };
+const OPC = { window: '#2f86c9', door: '#8b5e34', arch: '#6b7280' };
+function opGeo(pts, o) { // где проём на стене: концы, направление, нормаль внутрь комнаты
+  const n = pts.length; if (!o || o.wall < 0 || o.wall >= n) return null;
+  const a = pts[o.wall], b = pts[(o.wall + 1) % n], len = hyp(b.x - a.x, b.y - a.y); if (len < 0.05) return null;
+  const dx = (b.x - a.x) / len, dy = (b.y - a.y) / len, w = Math.min(o.w, Math.max(0.1, len - 0.04)), u = clamp(o.u, w / 2, len - w / 2);
+  let nx = -dy, ny = dx; if (!Lights.inside(pts, P(a.x + dx * len / 2 + nx * 0.05, a.y + dy * len / 2 + ny * 0.05))) { nx = -nx; ny = -ny; }
+  return { a, b, len, dx, dy, nx, ny, w, u, p0: P(a.x + dx * (u - w / 2), a.y + dy * (u - w / 2)), p1: P(a.x + dx * (u + w / 2), a.y + dy * (u + w / 2)), left1: dx * -ny + dy * nx > 0 };
+}
+function drawOpenings(g, pts, ops, t, sel, labels, k = 1) {
+  (ops || []).forEach((o, i) => {
+    const q = opGeo(pts, o); if (!q) return;
+    const A = t.px(q.p0), B = t.px(q.p1), off = (p, s) => ({ x: p.x + q.nx * s * k, y: p.y + q.ny * s * k });
+    if (i === sel) { g.save(); g.shadowColor = 'rgba(255,180,0,.9)'; g.shadowBlur = 12; line(g, A, B, '#ffcf4a', 18); g.restore(); }
+    line(g, A, B, '#fff', 9 * k);
+    const ticks = (p, c) => line(g, off(p, -6), off(p, 6), c, 2.4 * k);
+    const win = (P0, P1) => { const c = OPC.window; line(g, off(P0, -3.5), off(P1, -3.5), c, 2 * k); line(g, off(P0, 3.5), off(P1, 3.5), c, 2 * k); line(g, P0, P1, c, 1 * k); ticks(P0, c); ticks(P1, c); };
+    const door = (P0, P1, hingeAt1) => {
+      const c = OPC.door, Hg = hingeAt1 ? P1 : P0, F = hingeAt1 ? P0 : P1, r = hyp(F.x - Hg.x, F.y - Hg.y), tip = { x: Hg.x + q.nx * r, y: Hg.y + q.ny * r };
+      ticks(P0, c); ticks(P1, c); line(g, Hg, tip, c, 3 * k);
+      const a0 = Math.atan2(tip.y - Hg.y, tip.x - Hg.x), a1 = Math.atan2(F.y - Hg.y, F.x - Hg.x); let d = a1 - a0; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI;
+      g.save(); g.strokeStyle = c; g.lineWidth = 1.3 * k; g.setLineDash([4 * k, 3 * k]); g.beginPath(); g.arc(Hg.x, Hg.y, r, a0, a1, d < 0); g.stroke(); g.restore();
+    };
+    // «левый» край — слева, если стоять в комнате лицом к стене (так же, как в 3D)
+    const L1 = q.left1;
+    if (o.kind === 'window') win(A, B);
+    else if (o.kind === 'door') door(A, B, o.flip ? !L1 : L1);
+    else if (o.kind === 'balcony') {
+      const dw = Math.min(0.7, q.w * 0.5) / q.w, atB = o.flip ? !L1 : L1, M = atB ? { x: B.x + (A.x - B.x) * dw, y: B.y + (A.y - B.y) * dw } : { x: A.x + (B.x - A.x) * dw, y: A.y + (B.y - A.y) * dw };
+      if (atB) { win(A, M); door(M, B, true); } else { door(A, M, false); win(M, B); }
+    } else { ticks(A, OPC.arch); ticks(B, OPC.arch); line(g, A, B, OPC.arch, 1.2 * k, 'butt', [5, 4]); }
+    if (labels) {
+      const txt = OPK[o.kind][1] + ' ' + num(Geo.round(q.w));
+      g.save(); g.font = '600 11.5px Manrope,system-ui,sans-serif'; const tw = g.measureText(txt).width;
+      // подпись внутри комнаты целиком, не наезжает на стену и цифру длины стены
+      const s0 = 12 * k + Math.abs(q.nx) * (tw + 12) / 2 + Math.abs(q.ny) * 9, c = { x: (A.x + B.x) / 2 + q.nx * s0, y: (A.y + B.y) / 2 + q.ny * s0 };
+      rrect(g, c.x - tw / 2 - 6, c.y - 9, tw + 12, 18, 9);
+      g.fillStyle = o.kind === 'window' || o.kind === 'balcony' ? OPC.window : o.kind === 'door' ? OPC.door : OPC.arch; g.fill(); g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(txt, c.x, c.y + 0.5); g.restore();
+    }
+  });
+}
+
 // ---------- рисование ----------
 function drawGrid(g, t, w, h) {
   const step = 0.5, o = t.m({ x: 0, y: 0 });
@@ -144,6 +188,7 @@ function drawRoomPlan(cv, room, prices, small) {
   if (!small) drawGrid(g, t, w, h);
   const ws = wallStylesOf(room.shape, room.wallProfiles, room.wallCurtains, room.wallLens, prices, room.profileId);
   drawShape(g, room.shape, t, true, small ? 1.5 : 2.5, ws);
+  drawOpenings(g, room.shape, room.openings, t, -1, false, small ? 0.45 : 1);
   if (!small) drawLabels(g, room.shape, t, true, -1, ws, room.wallLens);
   drawTracks(g, room.tracks, prices, t, small ? .4 : 1, -1);
   drawMarks(g, room.lights, prices, t, small ? 2.5 : 7);
@@ -151,12 +196,13 @@ function drawRoomPlan(cv, room, prices, small) {
 
 // ---------- редактор ----------
 let PE = null;
-function openPlan(eid, rid) {
+function openPlan(eid, rid, mode = 0) {
   const e = est(eid), room = e && e.rooms.find(r => r.id === rid); if (!room) return;
   PE = {
     eid, rid, pts: room.shape.length >= 3 ? room.shape.map(q => ({ ...q })) : [], drawing: room.shape.length < 3,
     wl: room.wallLens.slice(), wp: room.wallProfiles.slice(), wc: room.wallCurtains.slice(), lt: room.lights.map(l => ({ ...l })), tr: room.tracks.map(t => ({ ...t, pts: t.pts.map(q => ({ ...q })) })),
-    mode: 0, selWall: -1, selCorner: -1, newCorner: -1, selLight: -1, selByTap: false, selTrack: -1, preview: null, allRulers: false,
+    op: Array.isArray(room.openings) ? room.openings.map(o => ({ ...o })) : null, selOp: -1, opType: 'window',
+    mode, selWall: -1, selCorner: -1, newCorner: -1, selLight: -1, selByTap: false, selTrack: -1, preview: null, allRulers: false,
     lightType: null, trackType: null, lampType: null, curtainType: null, history: [], view: { k: 1, dx: 0, dy: 0 }, frozen: null, hint: '',
     room0: room,
   };
@@ -171,21 +217,23 @@ function peSave() {
   const e = est(PE.eid), r = peRoom(); if (!r) return;
   const corner = PXC().find(x => x.id === 'e_corner'); if (corner) r.quantities[corner.id] = Math.max(0, p.length - 4);
   const [np, nl, nk] = Tracks.normalizeScene(p, PE.lt, PE.tr);
-  Object.assign(r, { useShape: true, shape: np, wallProfiles: fixN(p.length, PE.wp, peDefProfile()), wallCurtains: fixN(p.length, PE.wc), tracks: nk, wallLens: fixN(p.length, PE.wl) });
+  Object.assign(r, { useShape: true, shape: np, wallProfiles: fixN(p.length, PE.wp, peDefProfile()), wallCurtains: fixN(p.length, PE.wc), tracks: nk, wallLens: fixN(p.length, PE.wl), openings: PE.op ? PE.op.filter(o => o.wall < p.length).map(o => ({ ...o })) : null });
   withLights(r, nl, PXC()); touchEst(e);
 }
-const peSnap = () => JSON.parse(JSON.stringify({ pts: PE.pts, wp: PE.wp, wc: PE.wc, lt: PE.lt, tr: PE.tr, wl: PE.wl }));
+const peSnap = () => JSON.parse(JSON.stringify({ pts: PE.pts, wp: PE.wp, wc: PE.wc, lt: PE.lt, tr: PE.tr, wl: PE.wl, op: PE.op }));
 function peSet(o, record = true) {
   if (record) { PE.history.push(peSnap()); if (PE.history.length > 60) PE.history.shift(); }
   Object.assign(PE, o);
   if (PE.pts.length >= 3) { const [np, nl, nk] = Tracks.normalizeScene(PE.pts, PE.lt, PE.tr); PE.pts = np; PE.lt = nl; PE.tr = nk; }
   peSave(); peRender();
 }
-function peUndo() { const h = PE.history.pop(); if (!h) return; Object.assign(PE, h); if (PE.selTrack >= PE.tr.length) PE.selTrack = -1; PE.selLight = -1; peSave(); peRender(); }
+function peUndo() { const h = PE.history.pop(); if (!h) return; Object.assign(PE, h); if (PE.selTrack >= PE.tr.length) PE.selTrack = -1; if (PE.selOp >= (PE.op || []).length) PE.selOp = -1; PE.selLight = -1; peSave(); peRender(); }
 function peSplitAt(i) {
   const n = PE.pts.length, w = fixN(n, PE.wp, peDefProfile()), c = fixN(n, PE.wc), l = fixN(n, PE.wl);
   w.splice(i + 1, 0, w[i]); if (c[i]) c[i] = { ...c[i], length: null }; c.splice(i + 1, 0, c[i]); l[i] = null; l.splice(i + 1, 0, null);
-  peSet({ pts: Geo.splitWall(PE.pts, i), wp: w, wc: c, wl: l }); PE.newCorner = i + 1; PE.selWall = -1; peRender();
+  const np = Geo.splitWall(PE.pts, i), sp = Geo.wall(np, i);
+  const op = PE.op && PE.op.map(o => o.wall > i ? { ...o, wall: o.wall + 1 } : o.wall === i && o.u > sp ? { ...o, wall: i + 1, u: Geo.round(o.u - sp, 0.001) } : o);
+  peSet({ pts: np, wp: w, wc: c, wl: l, op }); PE.newCorner = i + 1; PE.selWall = -1; peRender();
 }
 function peSetLen(i, v) {
   const typed = fixN(PE.pts.length, PE.wl), l = typed.slice(); l[i] = Geo.round(v, 0.001);
@@ -269,6 +317,7 @@ function drawPlan(cv) {
   const ws = wallStylesOf(pts, PE.wp, PE.wc, PE.wl, PXC(), peDefProfile());
   if (PE.selWall >= 0 && PE.selWall < pts.length && !PE.frozen) line(g, t.px(pts[PE.selWall]), t.px(pts[(PE.selWall + 1) % pts.length]), '#ffc94d', 12, 'round');
   drawShape(g, pts, t, true, 2.5, ws);
+  drawOpenings(g, pts, PE.op, t, PE.mode === 6 ? PE.selOp : -1, PE.mode === 6);
   drawLabels(g, pts, t, true, PE.selWall, ws, PE.wl);
   drawTracks(g, PE.tr, PXC(), t, 1, PE.selTrack);
   if (PE.preview) {
@@ -288,6 +337,10 @@ function drawPlan(cv) {
   }
   if (sLight != null) circle(g, t.px(PE.lt[sLight]), 11, null, '#e0a100', 2);
   if (dim) peSelDims().forEach(sd => { const c = dimLine(g, t, sd.a, sd.b, sd.color, true); if (c && sd.edit) PE.dimHits.push({ c, sd }); });
+  if (PE.mode === 6 && PE.op && PE.selOp >= 0 && PE.selOp < PE.op.length && !PE.frozen) { // размеры до углов стены
+    const q = opGeo(pts, PE.op[PE.selOp]);
+    if (q) { const s = 18 / t.scale, o = p => P(p.x + q.nx * s, p.y + q.ny * s); dimLine(g, t, o(q.a), o(q.p0), '#c98a00', true); dimLine(g, t, o(q.p1), o(q.b), '#c98a00', true); }
+  }
   if (PE.selCorner >= 0 && PE.selCorner < pts.length) { g.save(); g.setLineDash([6, 6]); circle(g, t.px(pts[PE.selCorner]), 12, null, '#b0874b', 2); g.restore(); }
   if (PE.newCorner >= 0 && PE.newCorner < pts.length) circle(g, t.px(pts[PE.newCorner]), 13, '#ffc94d', '#1c1c1c', 2);
 }
@@ -295,6 +348,7 @@ function peOverlay() {
   const o = document.getElementById('povl'); if (!o) return;
   const pts = PE.pts, m = PE.mode;
   let html = '';
+  if (!PE.drawing && m === 6) html += `<div class="placing"><span class="tap" data-pa="opTypeSheet">Ставлю: <b>${OPK[PE.opType][0]}</b> ▾</span><button data-pa="modeOff" aria-label="Выключить режим">✕</button></div>`;
   if (!PE.drawing && m >= 1 && m <= 5) {
     const id = curType(m), it = PXC().find(p => p.id === id);
     html += `<div class="placing"><span class="tap" data-pa="typeSheet">${isLightMode(m) ? 'Ставлю' : 'Рисую'}: <b>${esc(it ? shortName(it.name) : 'выберите вид')} ▾</b></span><button data-pa="modeOff" aria-label="Выключить режим">✕</button></div>`;
@@ -315,8 +369,13 @@ function peControls() {
     return;
   }
   let bar = '';
-  const sw = PE.selWall;
-  if (sw >= 0 && sw < pts.length) {
+  const sw = PE.selWall, so = PE.mode === 6 && PE.op ? PE.op[PE.selOp] : null, sq = so && opGeo(pts, so);
+  if (sq) {
+    const two = so.kind === 'door' || so.kind === 'balcony';
+    bar = `<div class="pbar opbar"><div class="row" style="gap:6px"><b class="f1"><span>${OPK[so.kind][0]}</span> · ${Geo.wallName(pts, so.wall)}</b>${two ? '<button class="chip" data-pa="opFlip" aria-label="Другая сторона">⇄</button>' : ''}<button class="ib red" data-pa="delOp" aria-label="Удалить">${I.del}</button><button class="ib" data-pa="closeBar" aria-label="Закрыть">✕</button></div>
+      <div class="row" style="gap:5px;flex-wrap:wrap"><span class="sm">Ширина</span><button class="qb" data-pa="opWm" aria-label="Уже">−</button><input class="in lenin" id="opW" inputmode="decimal" value="${numTxt(Geo.round(sq.w))}"><button class="qb" data-pa="opWp" aria-label="Шире">+</button><span class="sm">Высота</span><input class="in lenin" id="opH" inputmode="decimal" value="${numTxt(Geo.round(so.h))}"></div>
+      <div class="row" style="gap:5px;flex-wrap:wrap"><span class="sm">От угла ${Geo.letter(so.wall)}</span><input class="in lenin" id="opA" inputmode="decimal" value="${numTxt(Geo.round(sq.u - sq.w / 2))}">${so.kind === 'window' ? `<span class="sm">От пола</span><input class="in lenin" id="opV" inputmode="decimal" value="${numTxt(Geo.round(so.v))}">` : ''}<span class="sm">м</span></div></div>`;
+  } else if (sw >= 0 && sw < pts.length) {
     const len = PE.wl[sw] ?? Geo.wall(pts, sw), cur = PE.wp[sw] ?? peDefProfile(), prof = PXC().find(p => p.id === cur), cu = PE.wc[sw], cuItem = cu && PXC().find(p => p.id === cu.id);
     bar = `<div class="pbar wallbar"><div class="row" style="gap:4px;flex-wrap:nowrap"><div class="col" style="flex:none"><span class="sm">Стена</span><b class="nw">${Geo.wallName(pts, sw)}</b></div>
       <button class="qb" data-pa="wallMinus" aria-label="Короче">−</button><input class="in lenin" id="wallLen" inputmode="decimal" value="${numTxt(Geo.round(len))}"><button class="qb" data-pa="wallPlus" aria-label="Длиннее">+</button>
@@ -353,12 +412,15 @@ function peControls() {
     panel = `<label class="selwrap"><select id="curtainPick">${opt(curtainItems(), PE.curtainType, 'Не выбрано — выберите подшторник')}</select></label>
       <div class="row" style="gap:6px;flex-wrap:wrap"><button class="chip" data-pa="quickCurtain">Вдоль длинной стены</button></div>
       <p class="sm" style="margin:0">Проведите пальцем вдоль окна — подшторник нарисуется. Или нажмите на стену и выберите «+ подшторник» на всю стену.</p>`;
+  } else if (PE.mode === 6) {
+    panel = `<div class="row" style="gap:6px;flex-wrap:wrap">${Object.keys(OPK).map(k => `<button class="chip ${PE.opType === k ? 'on' : ''}" data-optype="${k}">${OPK[k][0]}</button>`).join('')}</div>
+      <p class="sm" style="margin:0">Выберите, что ставить, и нажмите на стену. Потяните окно или дверь пальцем, чтобы сдвинуть вдоль стены. Нажмите на окно или дверь, чтобы вписать размеры или удалить.</p>${PE.op ? '' : '<p class="sm" style="margin:0">Пока окна не поставлены, в 3D окно ставится само.</p>'}`;
   } else {
     panel = `<p class="sm" style="margin:0">Нажмите на стену — впишите точную длину, поставьте угол, профиль или подшторник. Углы двигаются пальцем. Двумя пальцами — увеличить и сдвинуть чертёж.</p>
       <div class="row" style="gap:6px;flex-wrap:wrap"><span class="sm">Профиль на все стены:</span>${PXC().filter(p => p.category === 'PROFILE').map(p => `<button class="chip" data-allprof="${esc(p.id)}"><span class="dot" style="background:${styleOf(PXC(), p.id).color};width:12px;height:12px;display:inline-block;border-radius:50%;margin-right:4px"></span>${esc(shortName(p.name))}</button>`).join('')}</div>`;
   }
   c.innerHTML = bar + `<button class="chip ${PE.allRulers ? 'on' : ''}" data-pa="allRulers" style="align-self:flex-start">${PE.allRulers ? '✓ ' : ''}Показать все размеры</button>
-    <div class="chips">${chip(0, 'Стены')}${chip(1, `Софиты (${ltCount(1)})`)}${chip(4, `Люстры (${ltCount(4)})`)}${chip(5, `Вытяжки (${ltCount(5)})`)}${chip(2, `Треки и линии (${nT})`)}${chip(3, `Подшторник (${nC})`)}</div>
+    <div class="chips">${chip(0, 'Стены')}${chip(1, `Софиты (${ltCount(1)})`)}${chip(4, `Люстры (${ltCount(4)})`)}${chip(5, `Вытяжки (${ltCount(5)})`)}${chip(2, `Треки и линии (${nT})`)}${chip(3, `Подшторник (${nC})`)}${chip(6, `Окна и двери (${(PE.op || []).length})`)}</div>
     <div class="card col" style="gap:8px">${panel}</div><button class="btn t" data-pa="open3d" style="display:none">3D</button>`;
 }
 
@@ -370,10 +432,14 @@ function planAction(a, el) {
   if (a === 'dropPt') { PE.pts = pts.slice(0, -1); return peRender(); }
   if (a === 'closeShape') return peClose();
   if (a === 'typeSheet') return typeSheet(PE.mode);
-  if (a === 'modeOff') { PE.mode = 0; PE.selLight = -1; return peRender(); }
+  if (a === 'modeOff') { PE.mode = 0; PE.selLight = -1; PE.selOp = -1; return peRender(); }
+  if (a === 'opTypeSheet') return sheet(`<h3>Что ставить на стену?</h3>${Object.keys(OPK).map(k => `<div class="ch ${PE.opType === k ? 'on' : ''}" data-s="${k}"><span class="rad"></span><span class="f1">${OPK[k][0]}</span></div>`).join('')}<button class="btn o" data-s="x">Отмена</button>`, (k, close) => { close(); if (OPK[k]) { PE.opType = k; peRender(); } });
+  if (a === 'delOp') { const k = PE.selOp; PE.selOp = -1; return peSet({ op: PE.op.filter((_, i) => i !== k) }); }
+  if (a === 'opFlip') return opSet(PE.selOp, { flip: !PE.op[PE.selOp].flip });
+  if (a === 'opWm' || a === 'opWp') { const o = PE.op[PE.selOp]; return opSet(PE.selOp, { w: Geo.round(o.w + (a === 'opWp' ? 0.05 : -0.05)) }); }
   if (a === 'align') { const sc = peAligned(); return peSet({ pts: sc[0], lt: sc[1], tr: sc[2] }); }
   if (a === 'allRulers') { PE.allRulers = !PE.allRulers; return peRender(); }
-  if (a === 'closeBar') { PE.selWall = -1; PE.selLight = -1; PE.selTrack = -1; return peRender(); }
+  if (a === 'closeBar') { PE.selWall = -1; PE.selLight = -1; PE.selTrack = -1; PE.selOp = -1; return peRender(); }
   if (a === 'wallMinus' || a === 'wallPlus') { const i = PE.selWall, len = PE.wl[i] ?? Geo.wall(pts, i); const v = Geo.round(len + (a === 'wallPlus' ? 0.01 : -0.01)); if (v > 0.05) peSetLen(i, v); return; }
   if (a === 'addCorner') return peSplitAt(PE.selWall);
   if (a === 'wallCurtain') return curtainSheet(PE.selWall);
@@ -394,10 +460,29 @@ function planAction(a, el) {
   }
   if (a === 'quickCurtain') { const id = ensureType(3); if (!id) return; const pv = Tracks.alongLongestWall(pts); if (pv.length === 2) { PE.selTrack = PE.tr.length; peSet({ tr: PE.tr.concat([Tracks.make(id, pv, false, null, PXC())]) }); } return; }
 }
+// поменять проём: ширина не больше стены, проём целиком на стене
+function opFix(pts, o) {
+  const n = pts.length, len = Geo.wall(pts, o.wall), w = clamp(o.w, 0.3, Math.max(0.3, len - 0.04)), h = clamp(o.h, 0.3, 2.7);
+  return { ...o, w: Geo.round(w, 0.001), h: Geo.round(h, 0.001), u: Geo.round(clamp(o.u, w / 2, Math.max(w / 2, len - w / 2)), 0.001), v: o.kind === 'window' ? Geo.round(clamp(o.v ?? 0.85, 0, 2.6 - Math.min(h, 2.3)), 0.001) : 0 };
+}
+function opSet(k, patch) { if (!PE.op || !PE.op[k]) return; const op = PE.op.slice(); op[k] = opFix(PE.pts, { ...op[k], ...patch }); peSet({ op }); }
+function opHit(t, o, tol = 18) { let best = -1, bd = tol; (PE.op || []).forEach((op, k) => { const q = opGeo(PE.pts, op); if (!q) return; const d = distToSeg(o, t.px(q.p0), t.px(q.p1)); if (d < bd) { bd = d; best = k; } }); return best; }
+function opTap(t, o, q) {
+  const p = PE.pts; PE.selWall = -1; PE.selLight = -1; PE.selTrack = -1; PE.newCorner = -1; PE.selCorner = -1;
+  const k = opHit(t, o); if (k >= 0) { PE.selOp = PE.selOp === k ? -1 : k; return peRender(); }
+  if (PE.selOp >= 0) { PE.selOp = -1; return peRender(); }
+  let wi = -1, wd = Infinity; p.forEach((_, i) => { const d = distToSeg(o, t.px(p[i]), t.px(p[(i + 1) % p.length])); if (d < wd) { wd = d; wi = i; } });
+  if (wi < 0 || wd > 30) return peRender();
+  const a = p[wi], b = p[(wi + 1) % p.length], len = Geo.wall(p, wi), D = OPD[PE.opType];
+  if (len < 0.5) return toast('Стена слишком короткая');
+  const w = Math.min(D.w, len - 0.1), u = ((q.x - a.x) * (b.x - a.x) + (q.y - a.y) * (b.y - a.y)) / len;
+  const no = opFix(p, { id: 'o' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), kind: PE.opType, wall: wi, u, w, h: D.h, v: D.v, flip: false });
+  PE.selOp = (PE.op || []).length; peSet({ op: (PE.op || []).concat([no]) });
+}
 function peClose() {
   const p = PE.pts; if (p.length < 4) return;
   PE.drawing = false; const np = Geo.normalize(p); PE.view = { k: 1, dx: 0, dy: 0 };
-  const lt = peCloseLights(np); PE.pts = np; PE.wp = []; PE.wc = []; PE.wl = []; PE.lt = lt; PE.tr = [];
+  const lt = peCloseLights(np); PE.pts = np; PE.wp = []; PE.wc = []; PE.wl = []; PE.lt = lt; PE.tr = []; PE.op = null; PE.selOp = -1;
   peSet({}, false);
 }
 function curtainSheet(i) {
@@ -435,6 +520,11 @@ function planChange(t) {
   }
   if (t.id === 'wallProf') { const w = fixN(PE.pts.length, PE.wp, peDefProfile()); w[PE.selWall] = t.value; return peSet({ wp: w }); }
   if (t.id === 'wallLen') { const v = parseNum(t.value); if (v && v >= 0.05) peSetLen(PE.selWall, v); return; }
+  if (t.id === 'opW' || t.id === 'opH' || t.id === 'opA' || t.id === 'opV') {
+    const v = parseNum(t.value), o = PE.op && PE.op[PE.selOp]; if (v == null || !o) return peRender();
+    if (t.id === 'opW') return opSet(PE.selOp, { w: v }); if (t.id === 'opH') return opSet(PE.selOp, { h: v }); if (t.id === 'opV') return opSet(PE.selOp, { v });
+    const w = Math.min(o.w, Geo.wall(PE.pts, o.wall) - 0.04); return opSet(PE.selOp, { u: v + w / 2 });
+  }
   if (t.id === 'trackLen') { const v = parseNum(t.value); if (v && v >= 0.05) { const tr = PE.tr.slice(); tr[PE.selTrack] = Tracks.resize(tr[PE.selTrack], v, PXC(), PE.pts); peSet({ tr }); } return; }
   if (t.id === 'lightSelType') { const k = PE.selLight, lt = PE.lt.slice(); lt[k] = { ...lt[k], id: t.value }; return peSet({ lt }); }
   if (t.id === 'lightPick') {
@@ -448,13 +538,14 @@ function planChange(t) {
 }
 document.addEventListener('click', ev => {
   if (!PE || top_()?.t !== 'plan' || ev.target.closest('.mask')) return;
-  const m = ev.target.closest('[data-mode]'); if (m) { const k = +m.dataset.mode; if (PE.mode === k && k) PE.mode = 0; else { PE.mode = k; if (isLightMode(k)) PE.lightType = null; if (k === 2) PE.trackType = null; if (k === 3) PE.curtainType = null; } PE.selCorner = -1; PE.selWall = -1; PE.selLight = -1; PE.selTrack = -1; return peRender(); }
+  const m = ev.target.closest('[data-mode]'); if (m) { const k = +m.dataset.mode; if (PE.mode === k && k) PE.mode = 0; else { PE.mode = k; if (isLightMode(k)) PE.lightType = null; if (k === 2) PE.trackType = null; if (k === 3) PE.curtainType = null; } PE.selCorner = -1; PE.selWall = -1; PE.selLight = -1; PE.selTrack = -1; PE.selOp = -1; return peRender(); }
+  const ot = ev.target.closest('[data-optype]'); if (ot) { PE.opType = ot.dataset.optype; return peRender(); }
   const ap = ev.target.closest('[data-allprof]'); if (ap) return peSet({ wp: PE.pts.map(() => ap.dataset.allprof) });
   const d = ev.target.closest('[data-dim]'); if (d) return dimSheet(peSelDims()[+d.dataset.dim]);
   const b = ev.target.closest('[data-pa]'); if (b && !b.disabled) planAction(b.dataset.pa, b);
 });
 document.addEventListener('change', ev => { if (PE && top_()?.t === 'plan' && !ev.target.closest('.mask')) planChange(ev.target); });
-document.addEventListener('keydown', ev => { if (ev.key === 'Enter' && PE && (ev.target.id === 'wallLen' || ev.target.id === 'trackLen')) ev.target.blur(); });
+document.addEventListener('keydown', ev => { if (ev.key === 'Enter' && PE && (ev.target.id === 'wallLen' || ev.target.id === 'trackLen' || /^op[WHAV]$/.test(ev.target.id))) ev.target.blur(); });
 function dimSheet(sd) {
   if (!sd) return;
   const cm = Math.round(hyp(sd.b.x - sd.a.x, sd.b.y - sd.a.y) * 100);
@@ -511,6 +602,7 @@ function planTap(cv, o) {
     PE.pts = p.concat([m]); return peRender();
   }
   const t = peTf(cv), md = PE.mode, q = t.m(o);
+  if (md === 6) return opTap(t, o, q);
   const hadSel = (PE.selLight >= 0 && PE.selLight < PE.lt.length && PE.selByTap) || (PE.selTrack >= 0 && PE.selTrack < PE.tr.length) || PE.selWall >= 0;
   PE.selWall = -1; PE.newCorner = -1;
   const near = Lights.nearest(PE.lt, q, 22 / t.scale);
@@ -532,6 +624,7 @@ function planTap(cv, o) {
 function dragStart(cv, o) {
   if (PE.drawing) return { kind: 'pan', start: o, v0: { ...PE.view } };
   const p = PE.pts, t = peTf(cv), md = PE.mode;
+  if (md === 6) { const k = opHit(t, o, 26); if (k >= 0) { PE.selOp = k; PE.frozen = t; return { kind: 'op', k, pre: peSnap() }; } return { kind: 'pan', start: o, v0: { ...PE.view } }; }
   let idx = -1;
   if (md === 0 || PE.newCorner >= 0) { let ci = -1, cd = Infinity; p.forEach((c, i) => { const s = t.px(c), d = hyp(s.x - o.x, s.y - o.y); if (d < cd) { cd = d; ci = i; } }); if (ci >= 0 && (md === 0 || ci === PE.newCorner) && cd < 32) idx = ci; }
   if (idx >= 0) { PE.frozen = t; return { kind: 'corner', idx, pre: peSnap() }; }
@@ -547,6 +640,10 @@ function dragMove(cv, g, o) {
   const t = PE.frozen, p = PE.pts;
   if (g.kind === 'pan') { PE.view = { ...g.v0, dx: g.v0.dx + o.x - g.start.x, dy: g.v0.dy + o.y - g.start.y }; return drawPlan(cv); }
   if (!t) return;
+  if (g.kind === 'op') {
+    const op = PE.op[g.k], q = op && opGeo(p, op); if (!q) return;
+    const m = t.m(o), u = (m.x - q.a.x) * q.dx + (m.y - q.a.y) * q.dy; PE.op[g.k] = { ...op, u: Geo.round(clamp(u, q.w / 2, q.len - q.w / 2), 0.01) }; return drawPlan(cv);
+  }
   if (g.kind === 'track') {
     const q = t.m(o), dx = Geo.round(q.x - g.mStart.x), dy = Geo.round(q.y - g.mStart.y);
     const moved = Trk.map(g.orig, q0 => P(Geo.round(q0.x + dx, 0.001), Geo.round(q0.y + dy, 0.001)));

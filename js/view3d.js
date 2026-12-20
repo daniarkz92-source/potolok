@@ -222,7 +222,7 @@ const P3F_CSS = `.p3f{position:absolute;inset:0;pointer-events:none;font:14px/1.
 .p3f *{box-sizing:border-box}
 .p3f button{pointer-events:auto;border:0;border-radius:18px;background:rgba(255,255,255,.95);color:#1d2430;padding:8px 12px;font:inherit;font-weight:600;box-shadow:0 1px 4px rgba(0,0,0,.28);white-space:nowrap;cursor:pointer}
 .p3f button.on{background:#ffcf4a}
-.p3f-b{position:absolute;right:8px;bottom:8px;display:flex;gap:6px}
+.p3f-b{position:absolute;left:8px;right:8px;bottom:8px;display:flex;gap:6px;flex-wrap:wrap-reverse;justify-content:flex-end}
 .p3f-m{position:absolute;right:8px;bottom:52px;background:#fff;border-radius:14px;box-shadow:0 4px 18px rgba(0,0,0,.3);pointer-events:auto;overflow:hidden;min-width:220px}
 .p3f-m div{padding:12px 14px;border-bottom:1px solid #eee;cursor:pointer}
 .p3f-m div:last-child{border-bottom:0}
@@ -240,7 +240,30 @@ const P3F_CSS = `.p3f{position:absolute;inset:0;pointer-events:none;font:14px/1.
 .p3f-g{flex:1;overflow-y:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:8px;padding:0 12px 12px;align-content:start}
 .p3f-g button{border-radius:12px;padding:6px;display:flex;flex-direction:column;align-items:center;gap:2px;box-shadow:none;background:#f4f2ee;white-space:normal;font-weight:600;font-size:12.5px;text-align:center}
 .p3f-g img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px;background:#e9e6e0;display:block}
-.p3f-g small{font-weight:400;color:#667;font-size:11.5px}`;
+.p3f-g small{font-weight:400;color:#667;font-size:11.5px}
+.p3f-p{position:absolute;left:0;right:0;bottom:0;max-height:72%;overflow-y:auto;transform:translateZ(0);overscroll-behavior:contain;background:#fff;border-radius:16px 16px 0 0;pointer-events:auto;box-shadow:0 -4px 18px rgba(0,0,0,.25);padding:8px 12px 10px;display:flex;flex-direction:column;gap:5px}
+.p3f-p.land{left:auto;top:8px;bottom:8px;right:8px;width:min(320px,44%);max-height:none;border-radius:16px;box-shadow:0 4px 18px rgba(0,0,0,.3)}
+.p3f-p .p3f-h{padding:0 0 2px}
+.p3f-p .p3f-h button{background:#ffcf4a}
+.p3f-q{font-weight:700;font-size:13px;color:#334}
+.p3f-q small{font-weight:400;color:#778;font-size:12px}
+.p3f-r{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:3px 2px;flex:none}
+.p3f-p.land .p3f-r{flex-wrap:wrap;overflow:visible}
+.p3f-r button{flex:none;background:none;box-shadow:none;padding:0;border-radius:0;display:flex;flex-direction:column;align-items:center;gap:3px;font-weight:500;font-size:11px;color:#333;white-space:normal;text-align:center;line-height:1.1}
+.p3f-r button.on{font-weight:800;background:none}
+.p3f-r .fl{width:58px}
+.p3f-r .fl i{display:block;width:54px;height:54px;border-radius:10px;background-size:240%;background-position:center;border:3px solid #fff;box-shadow:0 0 0 1px #ccc}
+.p3f-r .fl.on i{box-shadow:0 0 0 3px #f5b800}
+.p3f-r .wc{width:40px}
+.p3f-r .wc i{display:block;width:32px;height:32px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px #bbb}
+.p3f-r .wc.on i{box-shadow:0 0 0 3px #f5b800}
+.p3f-r .wc.add i{background:conic-gradient(#e57373,#ffd54f,#81c784,#64b5f6,#ba68c8,#e57373)}
+.p3f-pal{display:grid;grid-template-columns:repeat(11,1fr);gap:4px;padding:2px;flex:none}
+.p3f-pal i{display:block;height:26px;border-radius:7px;pointer-events:auto;box-shadow:0 0 0 1px #ccc;cursor:pointer}
+.p3f .p3f-fx{background:#f4f2ee;box-shadow:none;padding:6px 10px;font-weight:600;font-size:13px;align-self:flex-start}
+.p3f-pal i.on{box-shadow:0 0 0 3px #f5b800}
+.p3f .p3f-lk{display:flex;justify-content:space-between;align-items:center;gap:8px;background:#f4f2ee;box-shadow:none;border-radius:12px;text-align:left;white-space:normal;padding:8px 12px;margin-top:2px}
+.p3f-lk small{display:block;font-weight:400;color:#667;font-size:11.5px}`;
 // тексты мебели по-казахски (в Android нет i18n.js — переводит сам 3D)
 const KK3 = {
   'Мебель: пример': 'Жиһаз: үлгі', 'Своя мебель': 'Өз жиһазым', 'Без мебели': 'Жиһазсыз', 'Пример по типу комнаты': 'Бөлме түріне қарай үлгі', 'Своя расстановка': 'Өз орналастыруым',
@@ -252,6 +275,10 @@ const KK3 = {
   'Тумба': 'Тумба', 'Стеллаж': 'Сөре', 'Журнальный стол': 'Журнал үстелі', 'Круглый столик': 'Дөңгелек үстел', 'Стол и 4 стула': 'Үстел және 4 орындық', 'Стул': 'Орындық',
   'Столик': 'Шағын үстел', 'Письменный стол': 'Жазу үстелі', 'Холодильник': 'Тоңазытқыш', 'ТВ-зона': 'ТВ аймағы', 'Растение': 'Өсімдік', 'Цветок в горшке': 'Құмырадағы гүл',
   'Ваза': 'Ваза', 'Ковёр': 'Кілем', 'Картина': 'Сурет',
+  'Пол и стены': 'Еден мен қабырға', 'Пол': 'Еден', 'Стены': 'Қабырғалар', 'цвет краски': 'бояу түсі', 'Свой цвет': 'Өз түсіңіз',
+  'Паркет ёлочка': 'Шыршалы паркет', 'Ламинат': 'Ламинат', 'Дуб': 'Емен', 'Мрамор': 'Мәрмәр', 'Плитка': 'Плитка',
+  'Белый': 'Ақ', 'Беж': 'Беж', 'Песок': 'Құм', 'Серый': 'Сұр', 'Шалфей': 'Шалфей', 'Голубой': 'Көгілдір', 'Пудра': 'Пудра', 'Графит': 'Графит', 'Свой': 'Басқа',
+  'Окна и двери': 'Терезелер мен есіктер', 'Ставятся на чертеже: стена, место, размер': 'Сызбада қойылады: қабырға, орны, өлшемі',
 };
 export const FCOLORS = [0x7f8c96, 0xc8b8a0, 0x4a4d52, 0x3f6b5a, 0xb5674a, 0x3d5a80, 0xc49a3a, 0xe8e4dc];
 // значки библиотеки (для сборки картинок img3d/lib/*.jpg): каждый предмет в своей клетке одного холста
@@ -401,18 +428,21 @@ function wallFrame(w) { // правая тройка: x вдоль стены, y
   let o = w.a, dx = (w.b.x - w.a.x) / w.len, dz = (w.b.y - w.a.y) / w.len;
   if (Math.abs(-dz - w.nx) > 1e-3 || Math.abs(dx - w.nz) > 1e-3) { o = w.b; dx = -dx; dz = -dz; }
   const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(dx, 0, dz), new THREE.Vector3(0, 1, 0), new THREE.Vector3(w.nx, 0, w.nz)));
-  return { pt: (u, wOff = 0) => ({ x: o.x + dx * u + w.nx * wOff, y: o.y + dz * u + w.nz * wOff }), uOf: p => (p.x - o.x) * dx + (p.y - o.y) * dz, place(obj, u, wOff = 0) { obj.position.set(o.x + dx * u + w.nx * wOff, obj.position.y, o.y + dz * u + w.nz * wOff); obj.quaternion.copy(q); return obj; }, len: w.len };
+  return { pt: (u, wOff = 0) => ({ x: o.x + dx * u + w.nx * wOff, y: o.y + dz * u + w.nz * wOff }), uOf: p => (p.x - o.x) * dx + (p.y - o.y) * dz, nOf: p => (p.x - o.x) * w.nx + (p.y - o.y) * w.nz, place(obj, u, wOff = 0) { obj.position.set(o.x + dx * u + w.nx * wOff, obj.position.y, o.y + dz * u + w.nz * wOff); obj.quaternion.copy(q); return obj; }, len: w.len };
 }
 
 function roomKind(name) { const n = (name || '').toLowerCase(); if (/зал|гостин|холл|қонақ/.test(n)) return 'hall'; if (/спал|жатын/.test(n)) return 'bed'; if (/кухн|ас үй/.test(n)) return 'kit'; if (/детск|балал/.test(n)) return 'bed'; return 'none'; }
 
-function wallWithHoles(len, holes, mat) { // holes: [{u0,u1,v0,v1}] в координатах стены
-  const s = new THREE.Shape([new THREE.Vector2(0, 0), new THREE.Vector2(len, 0), new THREE.Vector2(len, H), new THREE.Vector2(0, H)]);
-  holes.forEach(h => s.holes.push(new THREE.Path([new THREE.Vector2(h.u0, h.v0), new THREE.Vector2(h.u0, h.v1), new THREE.Vector2(h.u1, h.v1), new THREE.Vector2(h.u1, h.v0)])));
+const holePts = h => h.pts || [[h.u0, h.v0], [h.u0, h.v1], [h.u1, h.v1], [h.u1, h.v0]];
+function wallWithHoles(len, holes, mat) { // holes: [{u0,u1,v0,v1}] или {pts} в координатах стены; дыра от пола (v=0) — вырез в контуре
+  const V = (x, y) => new THREE.Vector2(x, y), low = holes.filter(h => holePts(h)[0][1] <= 0.001).map(h => holePts(h)).sort((a, b) => a[0][0] - b[0][0]);
+  const out = [V(0, 0)]; low.forEach(q => q.forEach(([x, y]) => out.push(V(x, Math.max(0, y))))); out.push(V(len, 0), V(len, H), V(0, H));
+  const s = new THREE.Shape(out);
+  holes.filter(h => holePts(h)[0][1] > 0.001).forEach(h => s.holes.push(new THREE.Path(holePts(h).map(([x, y]) => V(x, y)))));
   const g = new THREE.ShapeGeometry(s); const uv = g.attributes.uv; // uv в метрах
   const m = new THREE.Mesh(g, mat); m.receiveShadow = true; m.castShadow = true; return m;
 }
-function windowUnit(wd, ht, night) {
+function windowUnit(wd, ht, night, noOut) {
   const g = new THREE.Group(), white = M.paint(0xf7f7f5, 0.3), depth = 0.32;
   // откосы
   const rev = M.paint(0xf1eee9, 0.8);
@@ -425,9 +455,59 @@ function windowUnit(wd, ht, night) {
   // подоконник
   g.add(at(box(wd + 0.16, 0.03, depth + 0.06, M.paint(0xf9f9f7, 0.2)), 0, -0.015, -depth / 2 + 0.06));
   // вид на улицу
+  if (noOut) return g;
   const ot = TL.load('img3d/' + (night ? 'okno-noch.jpg' : 'okno-den.jpg')); ot.colorSpace = THREE.SRGBColorSpace; const out = new THREE.Mesh(new THREE.PlaneGeometry(14, 14 * 0.33), new THREE.MeshBasicMaterial({ map: ot, color: night ? new THREE.Color(0.9, 0.9, 0.9) : new THREE.Color(1.6, 1.6, 1.6) })); out.position.set(0, ht / 2 + 0.6, -5); out.userData.noAO = true; out.userData.outside = true; g.add(out);
   return g;
 }
+// балконная дверь: рама, стекло сверху, глухая филёнка снизу
+function glazedDoor(wd, ht, hinge) {
+  const g = new THREE.Group(), white = M.paint(0xf7f7f5, 0.3), fz = -0.12, t = 0.07, pan = 0.72;
+  g.add(at(box(wd, t, t, white), 0, t / 2, fz)); g.add(at(box(wd, t, t, white), 0, ht - t / 2, fz)); g.add(at(box(t, ht, t, white), -wd / 2 + t / 2, ht / 2, fz)); g.add(at(box(t, ht, t, white), wd / 2 - t / 2, ht / 2, fz));
+  g.add(at(box(wd - 2 * t, pan, 0.03, white), 0, t + pan / 2, fz)); g.add(at(box(wd - 2 * t, t * 0.8, t, white), 0, t + pan + t * 0.4, fz));
+  const gh = ht - pan - 2.8 * t, glass = new THREE.Mesh(new THREE.PlaneGeometry(wd - 2 * t, gh), new THREE.MeshPhysicalMaterial({ color: 0xffffff, transparent: true, opacity: 0.12, roughness: 0.02, metalness: 0, depthWrite: false }));
+  glass.position.set(0, ht - t - gh / 2, fz); glass.userData.ptHide = true; g.add(glass);
+  g.add(at(box(0.02, 0.14, 0.03, white), hinge * (wd / 2 - 0.12), 1.05, fz + 0.05));
+  return g;
+}
+// балконный блок: дверь (0,7 м) + окно с подоконником; flip — дверь справа
+function balconyUnit(wd, ht, night, flip, dw = 0.7) {
+  const g = new THREE.Group(), rev = M.paint(0xf1eee9, 0.8), depth = 0.32, s = flip ? 1 : -1, dx = s * (wd / 2 - dw / 2), wv = Math.min(0.85, ht - 0.5);
+  const d = glazedDoor(dw, ht, -s); d.position.x = dx; g.add(d);
+  g.add(at(box(0.02, ht, depth, rev), dx + s * (dw / 2 + 0.01), ht / 2, -depth / 2)); g.add(at(box(0.02, wv, depth, rev), dx - s * (dw / 2 + 0.01), wv / 2, -depth / 2));
+  g.add(at(box(dw + 0.02, 0.02, depth, rev), dx, ht + 0.01, -depth / 2)); g.add(at(box(dw, 0.02, depth, M.paint(0xd9d4cc, 0.7)), dx, 0.01, -depth / 2));
+  const w = windowUnit(wd - dw, ht - wv, night); w.position.set(-s * dw / 2, wv, 0); g.add(w);
+  return g;
+}
+// арка / проём: откосы и соседнее помещение за ним (чтобы не было видно «улицы»)
+function archUnit(wd, ht, wallMat) {
+  const g = new THREE.Group(), rev = M.paint(0xf1eee9, 0.8), depth = 0.3, L = 1.6, z0 = -depth, ww = wd + 1.2;
+  g.add(at(box(0.02, ht, depth, rev), -wd / 2 - 0.01, ht / 2, -depth / 2)); g.add(at(box(0.02, ht, depth, rev), wd / 2 + 0.01, ht / 2, -depth / 2)); g.add(at(box(wd + 0.04, 0.02, depth, rev), 0, ht + 0.01, -depth / 2));
+  const pl = (w, h, mat, x, y, z, rx, ry) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat); m.position.set(x, y, z); m.rotation.set(rx, ry, 0); m.receiveShadow = true; g.add(m); return m; };
+  pl(ww, L, Q.tex ? pbr('oak_veneer_01', 1.2, { rough: 0.7 }) : M.paint(0x9a7b5c, 0.6), 0, 0.002, z0 - L / 2, -Math.PI / 2, 0);
+  pl(ww, H, wallMat, 0, H / 2, z0 - L, 0, 0); pl(L, H, wallMat, -ww / 2, H / 2, z0 - L / 2, 0, Math.PI / 2); pl(L, H, wallMat, ww / 2, H / 2, z0 - L / 2, 0, -Math.PI / 2);
+  pl(ww, L, M.paint(0xf4f4f1, 0.9), 0, H - 0.001, z0 - L / 2, Math.PI / 2, 0);
+  return g;
+}
+// ---------- пол и стены (выбор в 3D, хранится в комнате: room.floor, room.wallColor)
+export const FLOORS = [
+  { k: 'parquet', name: 'Паркет ёлочка', tex: 'herringbone_parquet', size: 1.8, rough: 0.75, lite: () => parquet(118) },
+  { k: 'laminate', name: 'Ламинат', tex: 'laminate_floor_02', size: 2.2, rough: 0.8, lite: () => parquet(150) },
+  { k: 'oak', name: 'Дуб', tex: 'white_oak_veneer', size: 1.4, rough: 0.7, lite: () => parquet(178) },
+  { k: 'marble', name: 'Мрамор', tex: 'marble_01', size: 2.4, rough: 0.55, lite: () => tiles() },
+  { k: 'tile', name: 'Плитка', tex: 'long_white_tiles', size: 1.2, rough: 0.35, lite: () => tiles() },
+];
+export const WALLC = [['#f2efe9', 'Белый'], ['#e8dcc8', 'Беж'], ['#e6d3ad', 'Песок'], ['#d6d3cc', 'Серый'], ['#cfd6c9', 'Шалфей'], ['#cfdbe3', 'Голубой'], ['#e3cbbd', 'Пудра'], ['#8d9094', 'Графит']];
+const WALLP = ['#ffffff', '#f7f3ea', '#efe4cf', '#e9dcc0', '#dccbb0', '#cdb89a', '#b9a48a', '#9c8a75', '#eef0ec', '#dfe3dd', '#c7cfc2', '#a9b5a3', '#8a9a86', '#64705f', '#e7eef3', '#d3e0ea', '#b8cbdb', '#8fa9c2', '#5f7d99', '#3e5770', '#f6e3dc', '#ecc9bd', '#d9a58f', '#c47f66', '#f4ecd0', '#eadba5', '#d8c070', '#e4e1dc', '#c9c6c0', '#a9a7a2', '#7d7c79', '#55575a', '#2f3134'];
+const isHex = c => /^#[0-9a-f]{6}$/i.test(c || '');
+const floorKey = (room, kind) => FLOORS.some(f => f.k === room.floor) ? room.floor : kind === 'kit' ? 'marble' : kind === 'bed' ? 'laminate' : 'parquet';
+function floorMat(key) {
+  const F = FLOORS.find(f => f.k === key) || FLOORS[0];
+  const m = Q.tex ? pbr(F.tex, F.size, { rough: F.rough }) : new THREE.MeshStandardMaterial({ map: F.lite(), roughness: F.k === 'marble' || F.k === 'tile' ? 0.3 : 0.5 });
+  m.side = THREE.BackSide; m.shadowSide = THREE.DoubleSide; return m;
+}
+function setWallColor(mat, hex) { if (Q.tex) mat.color.set(hex); else { if (mat.map) mat.map.dispose(); mat.map = plaster(hex); mat.needsUpdate = true; } }
+// проём из чертежа: {kind: window|balcony|door|arch, wall, u (центр, м от угла wall), w, h, v, flip}
+export const OPN_DEF = { window: { w: 1.5, h: 1.5, v: 0.85 }, balcony: { w: 1.6, h: 2.2, v: 0 }, door: { w: 0.9, h: 2.1, v: 0 }, arch: { w: 1.0, h: 2.2, v: 0 } };
 
 function buildPro(room, prices, opts) {
   const by = Object.fromEntries(prices.map(p => [p.id, p])), shape = room.shape, n = shape.length, night = opts.night, kind = opts.kind || roomKind(room.name);
@@ -443,7 +523,9 @@ function buildPro(room, prices, opts) {
   }
   const W = walls.filter(Boolean);
   // ---- где окно и дверь
-  let winWall = W.find(w => room.wallCurtains[w.i]);
+  const OPN = Array.isArray(room.openings) ? room.openings.filter(o => o && OPN_DEF[o.kind] && walls[o.wall]) : null;
+  const opnWin = OPN && OPN.find(o => o.kind === 'window' || o.kind === 'balcony');
+  let winWall = (opnWin && walls[opnWin.wall]) || W.find(w => room.wallCurtains[w.i]);
   const vent = room.lights.find(l => (by[l.id] || {}).look === 'VENT');
   const distW = (w, p) => Lights.distToEdges([w.a, w.b], p);
   if (!winWall) winWall = vent ? W.slice().sort((p, q) => distW(q, vent) - distW(p, vent))[0] : W.slice().sort((p, q) => q.len - p.len)[0];
@@ -451,12 +533,12 @@ function buildPro(room, prices, opts) {
   const opp = W.filter(w => w !== winWall && parallel(w, winWall)).sort((p, q) => q.len - p.len)[0];
   const sides = W.filter(w => w !== winWall && w !== opp);
   // ---- материалы
-  const wallHex = { hall: '#efe6d8', bed: '#dfe4dc', kit: '#f3eee6', none: '#efe8dc' }[kind];
+  const wallHex = isHex(room.wallColor) ? room.wallColor : { hall: '#efe6d8', bed: '#dfe4dc', kit: '#f3eee6', none: '#efe8dc' }[kind];
   const wallMat = Q.tex ? pbr('painted_plaster_wall', 2.2, { gray: true, color: new THREE.Color(wallHex), ns: 0.25 }) : new THREE.MeshStandardMaterial({ map: plaster(wallHex), roughness: 0.92 }); wallMat.shadowSide = THREE.DoubleSide;
   // ---- пол
   
   const fg = new THREE.ShapeGeometry(new THREE.Shape(shape.map(p => new THREE.Vector2(p.x, p.y)))); fg.rotateX(Math.PI / 2);
-  const fm = !Q.tex ? new THREE.MeshStandardMaterial({ map: kind === 'kit' ? tiles() : parquet(kind === 'bed' ? 150 : 118), roughness: kind === 'kit' ? 0.3 : 0.5 }) : kind === 'kit' ? pbr('marble_01', 2.4, { rough: 0.55 }) : kind === 'bed' ? pbr('laminate_floor_02', 2.2, { rough: 0.8 }) : pbr('herringbone_parquet', 1.8, { rough: 0.75 }); fm.side = THREE.BackSide; fm.shadowSide = THREE.DoubleSide; const floor = new THREE.Mesh(fg, fm); floor.receiveShadow = true; scene.add(floor);
+  const fkey = floorKey(room, kind), floor = new THREE.Mesh(fg, floorMat(fkey)); floor.receiveShadow = true; scene.add(floor);
   // ---- потолок
   let cv = by[opts.canvasId] || by[room.canvasId] || { look: 'MATTE', color: '#f4f4f1' }; if (opts.look) cv = { ...cv, look: opts.look };
   const col = new THREE.Color(opts.color || cv.color || '#f4f4f1');
@@ -472,31 +554,51 @@ function buildPro(room, prices, opts) {
   // ---- мебель
   const fr = w => wallFrame(w), add = o => { scene.add(o); return o; };
   const winW = Math.min(1.8, winWall.len * 0.5), winH = 1.5, winV = 0.85;
-  { const f = fr(winWall), u = winWall.len / 2; winWall.holes.push({ u0: u - winW / 2, u1: u + winW / 2, v0: winV, v1: winV + winH }); const wu = windowUnit(winW, winH, night); wu.position.y = winV; add(f.place(wu, u)); }
+  const keep = []; // перед дверью, аркой и балконной дверью мебель не ставим
+  let winAt = null;
+  if (OPN) OPN.forEach(o => {
+    const w = walls[o.wall], f = fr(w), D = OPN_DEF[o.kind], ow = clamp(o.w || D.w, 0.3, Math.max(0.3, w.len - 0.1)), oh = clamp(o.h || D.h, 0.3, H - 0.05);
+    const pa = { x: w.a.x + (w.b.x - w.a.x) / w.len * o.u, y: w.a.y + (w.b.y - w.a.y) / w.len * o.u }, u = clamp(f.uOf(pa), ow / 2 + 0.02, Math.max(ow / 2 + 0.02, w.len - ow / 2 - 0.02)), u0 = u - ow / 2, u1 = u + ow / 2;
+    if (o === opnWin) { const q = f.pt(u, 0); winAt = { x: q.x, y: q.y }; }
+    if (o.kind === 'window') { const v = clamp(o.v ?? D.v, 0, H - oh - 0.03); w.holes.push({ u0, u1, v0: v, v1: v + oh }); const wu = windowUnit(ow, oh, night); wu.position.y = v; add(f.place(wu, u)); }
+    else if (o.kind === 'balcony') {
+      const dw = Math.min(0.7, ow * 0.5), wv = Math.min(0.85, oh - 0.5), fl = !!o.flip;
+      w.holes.push({ pts: fl ? [[u1 - dw, 0], [u1 - dw, wv], [u0, wv], [u0, oh], [u1, oh], [u1, 0]] : [[u0, 0], [u0, oh], [u1, oh], [u1, wv], [u0 + dw, wv], [u0 + dw, 0]] });
+      add(f.place(balconyUnit(ow, oh, night, fl, dw), u)); keep.push({ f, u0: fl ? u1 - dw - 0.1 : u0 - 0.1, u1: fl ? u1 + 0.1 : u0 + dw + 0.1, d: 0.9 });
+    } else if (o.kind === 'arch') { w.holes.push({ pts: [[u0, 0], [u0, oh], [u1, oh], [u1, 0]] }); add(f.place(archUnit(ow, oh, wallMat), u)); keep.push({ f, u0: u0 - 0.05, u1: u1 + 0.05, d: 0.8 }); }
+    else { const d = door(); d.scale.set((o.flip ? -1 : 1) * ow / 0.94, oh / 2.1, 1); add(f.place(d, u, 0)); keep.push({ f, u0: u0 - 0.05, u1: u1 + 0.05, d: Math.min(1.0, ow + 0.1) }); }
+  });
+  else { const f = fr(winWall), u = winWall.len / 2; winWall.holes.push({ u0: u - winW / 2, u1: u + winW / 2, v0: winV, v1: winV + winH }); const wu = windowUnit(winW, winH, night); wu.position.y = winV; add(f.place(wu, u)); }
+  const blocked = (f, u, off, w, d) => keep.length && [0, 0.25, 0.5, 0.75, 1].some(a => [0, 0.25, 0.5, 0.75, 1].some(b => { const p = f.pt(u - w / 2 + w * a, off + d * b); return keep.some(k => { const uu = k.f.uOf(p), nn = k.f.nOf(p); return uu > k.u0 && uu < k.u1 && nn > -0.05 && nn < k.d; }); }));
   const inRoom = (f, u, off, w, d) => [[u - w / 2, off], [u + w / 2, off], [u - w / 2, off + d], [u + w / 2, off + d], [u, off + d / 2]].every(([uu, ww]) => { const q = f.pt(Math.min(Math.max(uu, 0.03), f.len - 0.03), ww + 0.02); return Lights.inside(shape, q); });
-  const put = (f, obj, u, off, w, d) => { if (u - w / 2 < -0.01 || u + w / 2 > f.len + 0.01 || !inRoom(f, u, off, w, d)) return null; obj.userData.furn = true; return add(f.place(obj, u, off)); };
+  const put = (f, obj, u, off, w, d) => { if (u - w / 2 < -0.01 || u + w / 2 > f.len + 0.01 || !inRoom(f, u, off, w, d) || blocked(f, u, off, w, d)) return null; obj.userData.furn = true; return add(f.place(obj, u, off)); };
   const wrap = o => { const g = new THREE.Group(); g.add(o); return g; };
-  const doorOn = (w, u) => { if (w && w.len >= 1.2) put(fr(w), door(), clamp(u, 0.55, w.len - 0.55), 0, 0.95, 0.05); };
+  const freeFor = (w, ww, d) => +!blocked(fr(w), w.len / 2, 0.02, Math.min(ww, w.len - 1.2), d);
+  const alongU = (f, ww, d) => { for (const k of [0, -0.4, 0.4, -0.8, 0.8, -1.2, 1.2, ww / 2 + 0.08 - f.len / 2, f.len / 2 - ww / 2 - 0.08]) { const u = f.len / 2 + k; if (u - ww / 2 >= 0.05 && u + ww / 2 <= f.len - 0.05 && !blocked(f, u, 0.02, ww, d) && inRoom(f, u, 0.02, ww, d)) return u; } return null; };
+  const doorOn = (w, u) => { if (!OPN && w && w.len >= 1.2) put(fr(w), door(), clamp(u, 0.55, w.len - 0.55), 0, 0.95, 0.05); };
   const fmode = (room.furn && room.furn.mode) || 'auto', furnObjs = new Map();
   if (fmode !== 'auto') {
     // «Без мебели» или своя расстановка мастера; окно и дверь остаются
     if (fmode === 'own') (room.furn.items || []).forEach(it => { const g = makeItem(it); if (g) { add(g); furnObjs.set(it.id, g); } });
     if (opp) doorOn(opp, opp.len - 0.75);
   } else if (kind === 'hall' && sides.length >= 2) {
-    const [s1, s2] = sides.slice().sort((p, q) => q.len - p.len); const f1 = fr(s1), f2 = fr(s2);
-    const sl = Math.min(2.4, s1.len - 1.2);
-    if (sl >= 1.4 && put(f1, sofa(sl), s1.len / 2, 0.02, sl, 0.95)) {
-      const art = picture(0.9, 0.6, 0); art.position.y = 1.55; add(f1.place(art, s1.len / 2, 0));
-      put(f1, wrap(rug(2.4, 1.7, '#c9bba5')), s1.len / 2, 0.6, 2.4, 1.7);
-      const ct = phModel('modern_coffee_table_01', { center: true, lite: coffeeTable }); ct.rotation.y = Math.PI / 2; put(f1, wrap(ct), s1.len / 2, 1.65, 1.2, 0.6);
-      if (Q.models) { const p4 = phModel('potted_plant_04', { y: 0.27, center: true }); p4.position.set(0, 0.39, 0.15); put(f1, wrap(p4), s1.len / 2, 1.65, 0.1, 0.1); }
+    // диван — к стене, где нет двери и проёма; если по центру мешает дверь — сдвигаем вдоль стены
+    const two = sides.slice().sort((p, q) => (freeFor(q, 2.4, 0.95) - freeFor(p, 2.4, 0.95)) || (q.len - p.len)).slice(0, 2);
+    let s1 = two[0], sl = 0, su = null;
+    for (const w of two) { const f = fr(w); let l = Math.min(2.4, w.len - 1.2), u = l >= 1.4 ? alongU(f, l, 0.95) : null; for (const k of [1.9, 1.6]) if (u == null && l > k) { l = k; u = alongU(f, l, 0.95); } if (u != null) { s1 = w; sl = l; su = u; break; } }
+    const s2 = two.find(w => w !== s1), f1 = fr(s1), f2 = fr(s2);
+    if (su != null && put(f1, sofa(sl), su, 0.02, sl, 0.95)) {
+      const art = picture(0.9, 0.6, 0); art.position.y = 1.55; add(f1.place(art, su, 0));
+      put(f1, wrap(rug(2.4, 1.7, '#c9bba5')), su, 0.6, 2.4, 1.7);
+      const ct = phModel('modern_coffee_table_01', { center: true, lite: coffeeTable }); ct.rotation.y = Math.PI / 2; put(f1, wrap(ct), su, 1.65, 1.2, 0.6);
+      if (Q.models) { const p4 = phModel('potted_plant_04', { y: 0.27, center: true }); p4.position.set(0, 0.39, 0.15); put(f1, wrap(p4), su, 1.65, 0.1, 0.1); }
     }
-    const tl = Math.min(2.0, s2.len - 1.4); if (tl >= 1.2) put(f2, tvWall(tl), s2.len / 2, 0.01, tl, 0.5);
+    const tl = Math.min(2.0, s2.len - 1.4), tu = tl >= 1.2 ? alongU(f2, tl, 0.5) : null; if (tu != null) put(f2, tvWall(tl), tu, 0.01, tl, 0.5);
     put(fr(winWall), plant(1.1), winWall.len - 0.45, 0.2, 0.5, 0.5);
     if (Q.models) { const ac = phModel('modern_arm_chair_01', { center: true }); ac.rotation.y = -0.6; put(fr(winWall), wrap(ac), 0.8, 0.35, 0.9, 0.9); }
     if (opp) doorOn(opp, opp.len - 0.75);
   } else if (kind === 'bed' && sides.length >= 2) {
-    const [s1, s2] = sides.slice().sort((p, q) => q.len - p.len); const f1 = fr(s1), f2 = fr(s2);
+    const [s1, s2] = sides.slice().sort((p, q) => (freeFor(q, 1.9, 2.25) - freeFor(p, 1.9, 2.25)) || (q.len - p.len)); const f1 = fr(s1), f2 = fr(s2);
     if (s1.len >= 2.3 && put(f1, bed(), s1.len / 2, 0, 1.9, 2.25)) {
       put(f1, nightstand(night), s1.len / 2 - 1.3, 0.02, 0.5, 0.45); put(f1, nightstand(night), s1.len / 2 + 1.3, 0.02, 0.5, 0.45);
       const a1 = picture(0.5, 0.65, 1), a2 = picture(0.5, 0.65, 0); a1.position.y = a2.position.y = 1.6; add(f1.place(a1, s1.len / 2 - 0.33, 0)); add(f1.place(a2, s1.len / 2 + 0.33, 0));
@@ -518,7 +620,7 @@ function buildPro(room, prices, opts) {
     put(fw, plant(0.9), winWall.len - 0.4, 0.15, 0.5, 0.5);
   } else if (opp) doorOn(opp, opp.len - 0.75);
   // ---- стены, плинтус
-  W.forEach(w => { const f = fr(w), sh = new THREE.Shape([new THREE.Vector2(-0.3, -0.3), new THREE.Vector2(w.len + 0.3, -0.3), new THREE.Vector2(w.len + 0.3, H + 0.3), new THREE.Vector2(-0.3, H + 0.3)]); w.holes.forEach(h => sh.holes.push(new THREE.Path([new THREE.Vector2(h.u0, h.v0), new THREE.Vector2(h.u0, h.v1), new THREE.Vector2(h.u1, h.v1), new THREE.Vector2(h.u1, h.v0)]))); const shell = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: 0.25, bevelEnabled: false }), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false })); shell.castShadow = true; shell.userData.ptHide = true; shell.position.y = 0; add(f.place(shell, 0, -0.27)); const m = wallWithHoles(w.len, w.holes, wallMat); m.position.y = 0; add(f.place(m, 0, 0)); const pl = box(w.len, 0.07, 0.015, M.paint(0xf4f2ee, 0.4)); pl.position.y = 0.035; add(f.place(pl, w.len / 2, 0.0075)); });
+  W.forEach(w => { const f = fr(w), sh = new THREE.Shape([new THREE.Vector2(-0.3, -0.3), new THREE.Vector2(w.len + 0.3, -0.3), new THREE.Vector2(w.len + 0.3, H + 0.3), new THREE.Vector2(-0.3, H + 0.3)]); w.holes.forEach(h => sh.holes.push(new THREE.Path(holePts(h).map(([x, y]) => new THREE.Vector2(x, y))))); const shell = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: 0.25, bevelEnabled: false }), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false })); shell.castShadow = true; shell.userData.ptHide = true; shell.position.y = 0; add(f.place(shell, 0, -0.27)); const m = wallWithHoles(w.len, w.holes, wallMat); m.position.y = 0; add(f.place(m, 0, 0)); const pl = box(w.len, 0.07, 0.015, M.paint(0xf4f2ee, 0.4)); pl.position.y = 0.035; add(f.place(pl, w.len / 2, 0.0075)); });
   // ---- профиль
   const glow = glowTex(), ledLights = [];
   W.forEach(w => {
@@ -597,7 +699,7 @@ function buildPro(room, prices, opts) {
     ledLights.forEach(([x, z, len]) => { const pl = new THREE.PointLight(0xffd59a, 0.12 * len, 0, 2); pl.position.set(x, H - 0.15, z); scene.add(pl); });
     if (kind === 'bed') scene.traverse(o => { if (o.material && o.material.emissiveIntensity === 1.2 && o.geometry.type === 'CylinderGeometry') { const wp = new THREE.Vector3(); o.getWorldPosition(wp); const pl = new THREE.PointLight(0xffc985, 1.6, 0, 2); pl.position.copy(wp); scene.add(pl); } });
   }
-  return { scene, keys, reflector, picks, win: winWall ? { x: winWall.mid.x, y: winWall.mid.y } : null, furnObjs, fmode, walls: W };
+  return { scene, keys, reflector, picks, win: winAt || (winWall ? { x: winWall.mid.x, y: winWall.mid.y } : null), furnObjs, fmode, walls: W, look: { wallMat, floor, kind, fkey, wallHex } };
 }
 
 
@@ -670,7 +772,7 @@ export async function open3D(host, room, prices, opts, onPick) {
   const pmrem = new THREE.PMREMGenerator(renderer), envRT = pmrem.fromScene(new RoomEnvironment(), 0.04); opts.pmrem = envRT.texture; pmrem.dispose();
   const ps = renderer.getDrawingBufferSize(new THREE.Vector2()); opts.rw = Math.min(ps.x, 1280); opts.rh = Math.min(ps.y, 1280); opts.shadows = L.shadows;
   PEND.length = 0;
-  const { scene, keys, picks, win, furnObjs, fmode, walls } = buildPro(room, prices, opts);
+  const { scene, keys, picks, win, furnObjs, fmode, walls, look } = buildPro(room, prices, opts);
   const autoFov = () => opts.fov || (opts.inside ? (cam.aspect < 1 ? 78 : 58) : 50);
   const cam = new THREE.PerspectiveCamera(50, W / Hh, 0.05, 80); cam.fov = autoFov(); cam.updateProjectionMatrix();
   Object.assign(my, { renderer, scene, cam, level, night: !!opts.night, alive: true, envRT });
@@ -773,7 +875,12 @@ export async function open3D(host, room, prices, opts, onPick) {
     del() { const g = FS.objs.get(FS.sel); if (g) { scene.remove(g); FS.objs.delete(FS.sel); } FS.items = FS.items.filter(i => i.id !== FS.sel); FS.sel = null; emit(); ui(); settle(); },
     color(c) { const it = FS.items.find(i => i.id === FS.sel), g0 = FS.objs.get(FS.sel); if (!it || !g0) return; it.color = '#' + c.toString(16).padStart(6, '0'); scene.remove(g0); const g = makeItem(it); scene.add(g); FS.objs.set(it.id, g); g.add(selFrame(libOf(it.id))); emit(); settle(); },
   };
-  const setMode = m => { if (m === FS.mode) return ui(); FS.mode = m; emit(); open3D(host, { ...room, furn: { mode: m, items: FS.items } }, prices, opts, onPick); };
+  // ---------- пол и стены: меняются сразу, без перестройки сцены
+  const LK = { open: false, pal: false, floor: look.fkey, wall: isHex(room.wallColor) ? room.wallColor.toLowerCase() : null };
+  const emitLook = () => opts.onLook && opts.onLook({ floor: LK.floor, wallColor: LK.wall });
+  const setFloor = k => { if (k === LK.floor) return; LK.floor = k; const m0 = look.floor.material; look.floor.material = floorMat(k); m0.dispose(); emitLook(); ui(); settle(); };
+  const setWall = c => { c = c.toLowerCase(); LK.wall = c; setWallColor(look.wallMat, c); emitLook(); ui(); settle(); };
+  const setMode = m => { if (m === FS.mode) return ui(); FS.mode = m; emit(); open3D(host, { ...room, furn: { mode: m, items: FS.items }, floor: LK.floor, wallColor: LK.wall }, prices, opts, onPick); };
   fp.pointerdown = ev => {
     if (FS.drag) { ev.stopImmediatePropagation(); return; }
     if (FS.mode !== 'own' || FS.lib) return; const id = furnAt(ev); if (!id) return;
@@ -802,7 +909,14 @@ export async function open3D(host, room, prices, opts, onPick) {
     if (!my.alive) return;
     const it = FS.sel && FS.items.find(i => i.id === FS.sel), L = it && LIB.find(x => x.id === it.t);
     let h = '';
-    if (FS.lib) {
+    if (LK.open) {
+      const land = host.clientWidth > host.clientHeight, cur = LK.wall, own = cur && !WALLC.some(([c]) => c === cur);
+      h += `<div class="p3f-p${land ? ' land' : ''}"${land && opts.padTop ? ` style="top:${opts.padTop}px"` : ''}><div class="p3f-h"><b>🎨 ${tr('Пол и стены')}</b><button data-f="lookx">✓ ${tr('Готово')}</button></div>
+        ${LK.pal ? `<button class="p3f-fx" data-f="pal">${tr('Пол')}: ${tr(FLOORS.find(f => f.k === LK.floor).name)} ▾</button>` : `<div class="p3f-q">${tr('Пол')}</div><div class="p3f-r">${FLOORS.map(f => `<button class="fl${LK.floor === f.k ? ' on' : ''}" data-f="floor" data-v="${f.k}"><i style="background-image:url(tex3d/${f.tex}_diff.jpg)"></i>${tr(f.name)}</button>`).join('')}</div>`}
+        <div class="p3f-q">${tr('Стены')} <small>${tr('цвет краски')}</small></div><div class="p3f-r">${WALLC.map(([c, n]) => `<button class="wc${cur === c ? ' on' : ''}" data-f="wall" data-v="${c}"><i style="background:${c}"></i>${tr(n)}</button>`).join('')}<button class="wc add${own || LK.pal ? ' on' : ''}" data-f="pal"><i${own ? ` style="background:${cur}"` : ''}></i>${tr('Свой')}</button></div>
+        ${LK.pal ? `<div class="p3f-pal">${WALLP.map(c => `<i data-f="wall" data-v="${c}" style="background:${c}"${cur === c ? ' class="on"' : ''}></i>`).join('')}</div>` : ''}
+        ${opts.onPlan ? `<button class="p3f-lk" data-f="plan"><span>🪟 ${tr('Окна и двери')}<small>${tr('Ставятся на чертеже: стена, место, размер')}</small></span><span>›</span></button>` : ''}</div>`;
+    } else if (FS.lib) {
       const cats = [...new Set(LIB.map(x => x.cat))], c = FS.cat;
       h += `<div class="p3f-l"><div class="p3f-h"><b>${tr('Добавить мебель')}</b><button data-f="libx">✕</button></div><div class="p3f-k"><button data-f="cat" data-v="" class="${c ? '' : 'on'}">${tr('Все')} · ${LIB.length}</button>${cats.map(k => `<button data-f="cat" data-v="${k}" class="${c === k ? 'on' : ''}">${tr(k)}</button>`).join('')}</div><div class="p3f-g">${LIB.filter(x => !c || x.cat === c).map(x => `<button data-f="add" data-v="${x.id}"><img src="img3d/lib/${x.id}.jpg" alt="">${tr(x.name)}<small>${x.size}</small></button>`).join('')}</div></div>`;
     } else if (L) {
@@ -810,14 +924,29 @@ export async function open3D(host, room, prices, opts, onPick) {
       if (!FS.tipDone) h += `<div class="p3f-t">${tr('Тяните предмет пальцем, чтобы передвинуть. У стены он сам развернётся.')}</div>`;
     } else {
       if (FS.menu) h += `<div class="p3f-m">${[['auto', 'Пример по типу комнаты'], ['own', 'Своя расстановка'], ['off', 'Без мебели']].map(([k, t]) => `<div data-f="mode" data-v="${k}">${FS.mode === k ? '✓ ' : ''}${tr(t)}</div>`).join('')}</div>`;
-      h += `<div class="p3f-b"><button data-f="menu" class="${FS.menu ? 'on' : ''}">🛋 ${tr({ auto: 'Мебель: пример', own: 'Своя мебель', off: 'Без мебели' }[FS.mode])} ▾</button>${FS.mode === 'own' ? `<button data-f="lib" class="on">＋ ${tr('Добавить')}</button>` : ''}</div>`;
+      h += `<div class="p3f-b"><button data-f="menu" class="${FS.menu ? 'on' : ''}">🛋 ${tr({ auto: 'Мебель: пример', own: 'Своя мебель', off: 'Без мебели' }[FS.mode])} ▾</button>${FS.mode === 'own' ? `<button data-f="lib" class="on">＋ ${tr('Добавить')}</button>` : ''}${opts.lookUI !== false ? `<button data-f="look">🎨 ${tr('Пол и стены')}</button>` : ''}</div>`;
       if (FS.mode === 'own' && !FS.items.length) h += `<div class="p3f-t">${tr('Нажмите «＋ Добавить», чтобы поставить свою мебель')}</div>`;
     }
     ui0.innerHTML = h;
+    requestAnimationFrame(viewShift);
   };
+  // панель «Пол и стены» закрывает низ (книжный) или правый край (альбом) — картинку сдвигаем, чтобы пол и стены были видны
+  const viewShift = () => {
+    if (!my.alive) return; const pn = ui0.querySelector('.p3f-p'), w = host.clientWidth, h = host.clientHeight; if (!w || !h) return;
+    if (pn) { if (pn.classList.contains('land')) cam.setViewOffset(w, h, Math.round(pn.offsetWidth / 2), 0, w, h); else cam.setViewOffset(w, h, 0, Math.round(Math.min(pn.offsetHeight, h * 0.72) * 0.8), w, h); }
+    else if (cam.view && cam.view.enabled) cam.clearViewOffset(); else return;
+    cam.updateProjectionMatrix(); kick();
+  };
+  my.lookOff = () => { if (LK.open) { LK.open = false; LK.pal = false; ui(); cam.clearViewOffset(); cam.updateProjectionMatrix(); } };
   ui0.addEventListener('click', ev => {
     const b = ev.target.closest('[data-f]'); if (!b) return; ev.stopPropagation(); const k = b.dataset.f, v = b.dataset.v;
-    if (k === 'menu') FS.menu = !FS.menu;
+    if (k === 'look') { LK.open = true; FS.menu = false; if (FS.sel) select(null); }
+    else if (k === 'lookx') { LK.open = false; LK.pal = false; }
+    else if (k === 'floor') return setFloor(v);
+    else if (k === 'wall') return setWall(v);
+    else if (k === 'pal') LK.pal = !LK.pal;
+    else if (k === 'plan') { LK.open = false; ui(); return opts.onPlan && opts.onPlan(); }
+    else if (k === 'menu') FS.menu = !FS.menu;
     else if (k === 'mode') { FS.menu = false; return setMode(v); }
     else if (k === 'lib') FS.lib = true;
     else if (k === 'libx') FS.lib = false;
@@ -832,11 +961,12 @@ export async function open3D(host, room, prices, opts, onPick) {
   });
   ['pointerdown', 'touchstart', 'wheel'].forEach(t => ui0.addEventListener(t, ev => { if (ev.target !== ui0) ev.stopPropagation(); }, { passive: true }));
   if (opts.furnUI !== false) ui();
-  const ro = new ResizeObserver(() => { const w = host.clientWidth, h = host.clientHeight; if (!w || !h || my.paused || !my.alive) return; renderer.setSize(w, h); comp && comp.setSize(w, h); cam.aspect = w / h; cam.fov = autoFov(); cam.updateProjectionMatrix(); full(); }); ro.observe(host); my.ro = ro;
+  const ro = new ResizeObserver(() => { const w = host.clientWidth, h = host.clientHeight; if (!w || !h || my.paused || !my.alive) return; renderer.setSize(w, h); comp && comp.setSize(w, h); cam.aspect = w / h; cam.fov = autoFov(); if (cam.view && cam.view.enabled) cam.setViewOffset(w, h, cam.view.offsetX, cam.view.offsetY, w, h); cam.updateProjectionMatrix(); full(); if (LK.open) ui(); }); ro.observe(host); my.ro = ro;
   my.ready = true; if (opts.onReady) opts.onReady({ level });
   return my;
 }
 export const dbg3D = () => ctx; // для проверок
+window.dbg3D = dbg3D;
 export function close3D() { if (ctx) { ctx.stop && ctx.stop(); ctx.alive = false; ctx = null; } }
 
 // ================== «Фото-рендер»: трассировка лучей одного кадра ==================
@@ -845,6 +975,7 @@ export async function photo3D(o = {}) {
   const my = ctx; if (!my || !my.alive || !my.ready) throw new Error('3D ещё не готов');
   if (!PT) PT = await import('./vendor/pathtracer.js');
   const { renderer, scene, cam } = my, night = my.night;
+  my.lookOff && my.lookOff();
   my.paused = true; if (my.ui) my.ui.style.visibility = 'hidden';
   const hidden = [], swaps = [];
   scene.traverse(x => {
