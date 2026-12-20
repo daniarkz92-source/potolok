@@ -130,7 +130,8 @@ function outside(night) { // вид из окна: небо, дома, дере�
     for (let i = 0; i < 14; i++) { g.fillStyle = night ? '#0b120c' : `rgb(${60 + rnd() * 30},${110 + rnd() * 40},${60 + rnd() * 20})`; g.beginPath(); g.ellipse(rnd() * W, Hh - 20, 40 + rnd() * 40, 50 + rnd() * 40, 0, 0, 7); g.fill(); }
   });
 }
-function glowTex() { return canvasTex(64, 256, (g, w, h) => { const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(.25, 'rgba(255,255,255,.35)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h); }); }
+function haloTex() { const t = canvasTex(128, 128, (g, w) => { const gr = g.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(.15, 'rgba(255,255,255,.6)'); gr.addColorStop(.4, 'rgba(255,255,255,.15)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, w); }); t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; return t; }
+function glowTex() { const t = canvasTex(64, 256, (g, w, h) => { const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(.15, 'rgba(255,255,255,.55)'); gr.addColorStop(.45, 'rgba(255,255,255,.15)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h); }); t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; return t; } // без повтора: иначе у нижнего края свечения светлая черта
 
 // ---------- простые детали ----------
 function rbox(w, h, d, r, mat) { // коробка со скруглёнными рёбрами
@@ -725,21 +726,21 @@ function buildPro(room, prices, opts) {
     const pr = by[R.wallProfile(room, i)], look = pr && pr.category === 'PROFILE' ? pr.look : 'STANDARD';
     const ia = { x: a.x + nx * 0.015, y: a.y + nz * 0.015 }, ib = { x: b.x + nx * 0.015, y: b.y + nz * 0.015 };
     if (look === 'FLOATING') {
-      const le = swE('led', 'led'), strip = boxAlong(ia, ib, 0.02, 0.02, H - 0.03, new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffe0b0, emissiveIntensity: night ? 3 : 0.6 })); scene.add(strip); le.objs.push(strip);
-      const gl = new THREE.Mesh(new THREE.PlaneGeometry(len, 0.9), new THREE.MeshBasicMaterial({ color: night ? 0xffcf88 : 0xfff2dc, map: glow, transparent: true, opacity: night ? 0.4 : 0.12, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
+      const le = swE('led', 'led'), strip = boxAlong(ia, ib, 0.02, 0.02, H - 0.03, new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffe0b0, emissiveIntensity: night ? 5 : 0.6 })); scene.add(strip); le.objs.push(strip);
+      const gl = new THREE.Mesh(new THREE.PlaneGeometry(len, 0.9), new THREE.MeshBasicMaterial({ color: night ? 0xffcf88 : 0xfff2dc, map: glow, transparent: true, opacity: night ? 0.65 : 0.12, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
       gl.position.set(mid.x + nx * 0.004, H - 0.45, mid.y + nz * 0.004); gl.lookAt(mid.x + nx, H - 0.45, mid.y + nz); gl.userData.ptHide = true; scene.add(gl); le.vis.push(gl);
       if (night) ledLights.push([w, le]);
     } else if (look === 'SHADOW') {
       // теневой профиль со светодиодной лентой: светится сам зазор, свет ложится на стену сверху вниз; клавишей гаснет — снова тёмная щель
-      const le = swE('led', 'led'), gap = boxAlong(ia, ib, 0.03, 0.012, H - 0.006, new THREE.MeshStandardMaterial({ color: 0x0a0a0a, roughness: 1, emissive: 0xffe0b0, emissiveIntensity: night ? 2.6 : 0.5 })); scene.add(gap); le.objs.push(gap);
-      const gl = new THREE.Mesh(new THREE.PlaneGeometry(len, 0.7), new THREE.MeshBasicMaterial({ color: night ? 0xffcf88 : 0xfff2dc, map: glow, transparent: true, opacity: night ? 0.42 : 0.1, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
+      const le = swE('led', 'led'), gap = boxAlong(ia, ib, 0.03, 0.012, H - 0.006, new THREE.MeshStandardMaterial({ color: 0x0a0a0a, roughness: 1, emissive: 0xffe0b0, emissiveIntensity: night ? 5 : 0.5 })); scene.add(gap); le.objs.push(gap);
+      const gl = new THREE.Mesh(new THREE.PlaneGeometry(len, 0.7), new THREE.MeshBasicMaterial({ color: night ? 0xffcf88 : 0xfff2dc, map: glow, transparent: true, opacity: night ? 0.7 : 0.1, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
       gl.position.set(mid.x + nx * 0.004, H - 0.35, mid.y + nz * 0.004); gl.lookAt(mid.x + nx, H - 0.35, mid.y + nz); gl.userData.ptHide = true; scene.add(gl); le.vis.push(gl);
       if (night) ledLights.push([w, le]);
     }
     else scene.add(boxAlong(ia, ib, 0.03, 0.035, H - 0.018, new THREE.MeshStandardMaterial({ color: look === 'BAGUETTE_INSERT' ? 0xf2f2f2 : 0xffffff, roughness: 0.6 })));
   });
   // ---- свет
-  const spots = [], points = [];
+  const spots = [], points = []; let halo = null;
   room.lights.forEach(l => {
     const p = by[l.id]; if (!p) return; const x = l.x, z = l.y; const g = new THREE.Group();
     if (p.look === 'VENT') { const r = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.012, 8, 32), new THREE.MeshStandardMaterial({ color: 0xdddddd, metalness: 0.6, roughness: 0.3 })); r.rotation.x = Math.PI / 2; g.add(r); const grill = new THREE.Mesh(new THREE.CircleGeometry(0.095, 32), new THREE.MeshStandardMaterial({ color: 0x333333 })); grill.rotation.x = Math.PI / 2; grill.position.y = 0.002; g.add(grill); }
@@ -749,7 +750,12 @@ function buildPro(room, prices, opts) {
       fixture(g, key, par, night, lc);
       const e = swE(ch ? 'ch' : 'sp', swKey('l', l.x, l.y)); e.objs.push(g); g.userData.sw = e;
       // софит: широкий мягкий луч, как у настоящих GX53/LED (≈600 лм), двойной — вдвое больше
-      if (ch) points.push([x, H - 0.5, z, lc, 1, e]); else spots.push([x, z, lc, 0.95, p.look === 'SPOT_DOUBLE' ? 5.4 : p.look === 'BH10' ? 3.4 : 3.0, 0.5, e]);
+      if (ch) points.push([x, H - 0.5, z, lc, 1, e]);
+      else {
+        spots.push([x, z, lc, 0.95, p.look === 'SPOT_DOUBLE' ? 5.4 : p.look === 'BH10' ? 3.4 : 3.0, 0.5, e]);
+        // как на фото настоящих работ: вокруг горящего софита на полотне мягкий светлый ореол
+        if (night) { const hl = new THREE.Mesh(new THREE.CircleGeometry(p.look === 'SPOT_DOUBLE' ? 0.3 : 0.2, 32), new THREE.MeshBasicMaterial({ color: lc, map: halo || (halo = haloTex()), transparent: true, opacity: 0.3, depthWrite: false, blending: THREE.AdditiveBlending })); hl.rotation.x = Math.PI / 2; hl.position.set(0, -0.003, 0); hl.userData.ptHide = true; g.add(hl); e.vis.push(hl); }
+      }
     }
     g.position.set(x, H, z); g.userData.id = p.id; scene.add(g); picks.push(g);
   });
@@ -758,11 +764,19 @@ function buildPro(room, prices, opts) {
     const p = by[t.trackId]; if (!p || t.pts.length < 2 || p.category === 'CURTAIN') return;
     const segs = Trk.segs(t), surface = p.look === 'TRACK_SURFACE';
     const te = swE(p.look === 'LIGHT_LINE' ? 'ln' : 'tr', swKey('t', t.pts[0].x, t.pts[0].y));
-    segs.forEach(([a, b]) => { if (p.look === 'LIGHT_LINE') { const lm = boxAlong(a, b, 0.035, 0.01, H - 0.004, lamp(night ? 3 : 1)); scene.add(lm); te.objs.push(lm); points.push([(a.x + b.x) / 2, H - 0.2, (a.y + b.y) / 2, 0xfff1d0, 0.5, te]); } else scene.add(boxAlong(a, b, surface ? 0.03 : 0.02, surface ? 0.04 : 0.012, H - (surface ? 0.02 : 0.006), black)); });
+    segs.forEach(([a, b]) => {
+      if (p.look === 'LIGHT_LINE') {
+        // световая линия как на фото реальных работ: яркая ровная полоса ~4,5 см, светит только вниз — мягкими широкими лучами
+        // по всей длине (раньше лампа-точка под полотном у середины давала светлое пятно на потолке)
+        const lm = boxAlong(a, b, 0.045, 0.01, H - 0.004, lamp(night ? 6 : 1)); scene.add(lm); te.objs.push(lm);
+        const len = Math.hypot(b.x - a.x, b.y - a.y), n = Math.max(1, Math.min(4, Math.round(len / 1.3)));
+        for (let i = 0; i < n; i++) { const f = (i + 0.5) / n; spots.push([a.x + (b.x - a.x) * f, a.y + (b.y - a.y) * f, 0xfff1d0, 1.2, 4.5 * len / n, 1, te]); }
+      } else scene.add(boxAlong(a, b, surface ? 0.03 : 0.02, surface ? 0.04 : 0.012, H - (surface ? 0.02 : 0.006), black));
+    });
     const lp = by[t.lampId]; if (!lp || p.look === 'LIGHT_LINE') return;
     Trk.lampPoints(t).forEach(([q, d]) => {
       const g = new THREE.Group();
-      if (lp.look === 'LINEAR') { g.add(boxAlong({ x: -d[0] * 0.15, y: -d[1] * 0.15 }, { x: d[0] * 0.15, y: d[1] * 0.15 }, 0.025, 0.02, -0.04, black)); g.add(boxAlong({ x: -d[0] * 0.14, y: -d[1] * 0.14 }, { x: d[0] * 0.14, y: d[1] * 0.14 }, 0.018, 0.004, -0.051, lamp(night ? 3 : 0.8))); spots.push([q.x, q.y, 0xfff1d0, 0.9, 4, 0.6, te]); }
+      if (lp.look === 'LINEAR') { g.add(boxAlong({ x: -d[0] * 0.15, y: -d[1] * 0.15 }, { x: d[0] * 0.15, y: d[1] * 0.15 }, 0.025, 0.02, -0.04, black)); g.add(boxAlong({ x: -d[0] * 0.14, y: -d[1] * 0.14 }, { x: d[0] * 0.14, y: d[1] * 0.14 }, 0.02, 0.004, -0.051, lamp(night ? 6 : 0.8))); spots.push([q.x, q.y, 0xfff1d0, 1.15, 5, 1, te]); }
       else { const c = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.12, 20), black); c.position.y = -0.08; g.add(c); const e = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.005, 20), lamp(night ? 3 : 0.8)); e.position.y = -0.142; g.add(e); spots.push([q.x, q.y, 0xfff1d0, 0.42, 12, 0.7, te]); }
       g.position.set(q.x, H, q.y); g.userData.id = lp.id; g.userData.sw = te; te.objs.push(g); scene.add(g); picks.push(g);
     });
@@ -803,17 +817,9 @@ function buildPro(room, prices, opts) {
       e.lights.push([sp, I]); e.flux += I * 2 * Math.PI * (1 - Math.cos(ang * (1 - pen / 2)));
     });
     points.forEach(([x, y, z, c, k, e]) => { const pl = new THREE.PointLight(c, 2.6 * k, 0, 2); pl.position.set(x, y, z); if (k === 1) { pl.castShadow = true; pl.shadow.mapSize.set(512, 512); pl.shadow.bias = -0.002; pl.shadow.radius = 4; } scene.add(pl); e.lights.push([pl, 2.6 * k]); e.flux += 2.6 * k * 4 * Math.PI; });
-    // подсветка профиля светит ровно по всей длине: видимый свет на стене — полоса свечения, а комнату подсвечивают
-    // несколько слабых источников подальше от стены и потолка (один яркий у середины стены давал пятно)
-    ledLights.forEach(([w, e]) => {
-      const k = Math.max(1, Math.round(w.len / 2.5)), I = 0.12 * w.len / k;
-      for (let i = 0; i < k; i++) {
-        const t = (i + 0.5) / k, bx = w.a.x + (w.b.x - w.a.x) * t, bz = w.a.y + (w.b.y - w.a.y) * t;
-        const off = Lights.inside(shape, { x: bx + w.nx * 0.8, y: bz + w.nz * 0.8 }) ? 0.8 : 0.3;
-        const pl = new THREE.PointLight(0xffd59a, I, 0, 2); pl.position.set(bx + w.nx * off, H - 0.45, bz + w.nz * off); scene.add(pl); e.lights.push([pl, I]);
-      }
-      e.flux += 2.3 * w.len;
-    });
+    // подсветка профиля: видимый свет — ровная полоса свечения на стене, а в комнату она даёт только рассеянный (отражённый) свет —
+    // отдельные лампы-точки давали светлые пятна на полотне, которых в жизни нет
+    ledLights.forEach(([w, e]) => { e.flux += 2.3 * w.len; });
     if (kind === 'bed') scene.traverse(o => { if (o.material && o.material.emissiveIntensity === 1.2 && o.geometry.type === 'CylinderGeometry') { const wp = new THREE.Vector3(); o.getWorldPosition(wp); const pl = new THREE.PointLight(0xffc985, 1.6, 0, 2); pl.position.copy(wp); scene.add(pl); flux += 1.6 * 4 * Math.PI * 0.6; } });
     // отражённый свет: потолок, стены, пол — по их цвету
     const Af = Math.max(1, Geo.area(shape)), Aw = W.reduce((t, w) => t + w.len, 0) * H, A = 2 * Af + Aw, lum = c => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
