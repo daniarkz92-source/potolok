@@ -233,7 +233,7 @@ const FotoPot = (() => {
     const mean = cnt ? tot / cnt : 0.5; for (let j = 0; j < SL.length; j++) if (!(SM[j] > 1e-3)) SL[j] = mean;
     wallLum.sort((a, b) => a - b);
     const wallMed = wallLum.length ? wallLum[wallLum.length >> 1] : 0.55;
-    const level = clamp(wallMed * 1.5, 0.74, 0.96); // белое полотно днём светлее стен (сверено с фото настоящих работ)
+    const level = clamp(wallMed * 1.6, 0.8, 0.97); // белое полотно днём светлее стен (сверено с фото настоящих работ)
     // 3. ночью: освещённость стен и пола (в 4 раза мельче — свет плавный)
     const Ls = night ? lightsOf(G, scene, show) : [];
     const ledWalls = night && show.profile ? scene.walls.map(wl => wl.look === 'FLOATING' ? 1 : wl.look === 'SHADOW' ? 0.55 : 0) : scene.walls.map(() => 0);
@@ -318,7 +318,7 @@ const FotoPot = (() => {
     for (let k = 0, y = 0; y < H; y++) for (let x = 0; x < W; x++, k++) {
       const a = AL[k]; if (a <= 0) continue;
       const px = PX[k], py = PY[k], de = DE[k], wl = scene.walls[EI[k]] || {};
-      let il = night ? ceilAmb : clamp(level * bilin(SL, w8, h8, (x + 0.5) / K - 0.5, (y + 0.5) / K - 0.5) / mean, 0.32, 1.06);
+      let il = night ? ceilAmb : clamp(level * Math.pow(bilin(SL, w8, h8, (x + 0.5) / K - 0.5, (y + 0.5) / K - 0.5) / mean, 0.6), 0.4, 1.04); // перепад света как на старом потолке, но мягче
       il *= 1 - (night ? 0.25 : 0.09) * Math.exp(-de / 0.22); // у стен чуть темнее
       let cr = col[0], cg = col[1], cb = col[2], glow = 0, emit = 0, plain = true;
       // профиль у стены
