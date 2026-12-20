@@ -55,6 +55,12 @@ function push(s) { stack.push(s); render(); scrollTo(0, 0); }
 function back() { const s = stack.pop(); if (s && s.t === 'plan') { PE = null; } render(); }
 let V3 = { inside: false, night: false, canvasId: null };
 const est = id => S.estimates.find(e => e.id === id);
+// оформление: светлое (синяя шапка) / тёмное (графит и золото) / как в телефоне
+const themeMQ = matchMedia('(prefers-color-scheme: dark)');
+const isDark = () => { const t = S.settings.theme || 'auto'; return t === 'dark' || (t === 'auto' && themeMQ.matches); };
+function applyTheme() { const d = isDark(); document.documentElement.dataset.theme = d ? 'dark' : 'light'; document.querySelector('meta[name=theme-color]')?.setAttribute('content', d ? '#0F1114' : '#1E3F66'); }
+try { themeMQ.addEventListener('change', () => { if ((S.settings.theme || 'auto') === 'auto') render(); }); } catch (e) { }
+const themeBtn = () => `<button class="ib thm" data-a="theme" aria-label="${isDark() ? 'Светлое оформление' : 'Тёмное оформление'}">${isDark() ? I.sun : I.moon}</button>`;
 function touchEst(e) { e.updated = Date.now(); saveLocal(); }
 function touchConf() { saveLocal(); }
 const hd = document.getElementById('hd'), mn = document.getElementById('mn'), tabsEl = document.getElementById('tabs');
@@ -68,6 +74,7 @@ function paintCanvases() { for (const [id, r] of CANV) { const c = document.getE
 let rzT; addEventListener('resize', () => { clearTimeout(rzT); rzT = setTimeout(() => { paintCanvases(); if (top_()?.t === 'plan') peRender(); if (top_()?.t === 'apt') aptDraw(); }, 150); });
 
 function render() {
+  applyTheme();
   CANV.clear(); cvN = 0; document.querySelector('.bar')?.remove();
   const s = top_(); if (s?.t !== '3d') { photoAbort?.abort(); window.close3D?.(); }
   if (!s) { if (tab === 'est') vEstimates(); else if (tab === 'ex') vExamples(); else vPrices(); }
@@ -76,13 +83,14 @@ function render() {
   tabsEl.style.display = s && (s.t === 'plan' || s.t === '3d') ? 'none' : '';
   document.body.classList.toggle('planmode', !!(s && s.t === 'plan'));
   document.body.classList.toggle('mode3d', !!(s && s.t === '3d'));
+  document.body.classList.toggle('hashero', !!(s && (s.t === 'est' || s.t === 'room')));
   requestAnimationFrame(paintCanvases);
   if (s?.t === 'est') requestAnimationFrame(() => { const c = document.getElementById('aptThumb'), e = est(s.id); if (c && e) drawApartmentThumb(c, e.rooms, PXC()); });
 }
 
 // ---------- проекты ----------
 function vEstimates() {
-  hd.innerHTML = HB('Потолок', `<button class="ib" data-a="settings" aria-label="Настройки">${I.gear}</button>`);
+  hd.innerHTML = HB('Потолок', themeBtn() + `<button class="ib" data-a="settings" aria-label="Настройки">${I.gear}</button>`);
   const L = S.estimates.filter(e => (e.status || 'wait') === folder);
   const cnt = k => S.estimates.filter(e => (e.status || 'wait') === k).length;
   const hint = { wait: 'Здесь новые проекты, пока клиент думает.', work: 'Здесь проекты, на которые клиент согласился.', done: 'Здесь проекты, где монтаж сделан.' }[folder];
@@ -115,26 +123,26 @@ function moreSheet(e) {
 function vEstimate(id) {
   const e = est(id); if (!e) return back();
   const st = FOLDERS.find(f => f[0] === (e.status || 'wait'))[1];
-  hd.innerHTML = HB('Проект', `<button class="stbtn" data-a="status">${esc(st.replace('Ожидают ответа', 'Ожидает').replace('Завершённые', 'Завершён'))} ▾</button>`);
+  hd.innerHTML = HB(e.client || 'Проект', themeBtn() + `<button class="stbtn" data-a="status">${esc(st.replace('Ожидают ответа', 'Ожидает').replace('Завершённые', 'Завершён'))} ▾</button>`);
   const area = e.rooms.reduce((a, r) => a + R.area(r), 0), per = e.rooms.reduce((a, r) => a + R.perimeter(r), 0), tot = Calc.total(e, PXC()), paid = (e.payments || []).reduce((a, p) => a + p.amount, 0);
-  mn.innerHTML = (e.id === DEMO_ID ? `<div class="card col demo" style="gap:6px;background:#FFF3D6"><span class="b">Это пример проекта</span><span class="sm">Откройте комнаты: чертёж, софиты, трек, подшторник, 3D днём и ночью, смета и PDF для клиента. Так будут выглядеть ваши проекты.</span><button class="btn o" data-a="delDemo">Удалить пример</button></div>` : '') + `<label class="fld">Клиент<input class="in" data-f="client" value="${esc(e.client)}" autocomplete="off"></label>
-  <label class="fld">Телефон<input class="in phone" data-f="phone" type="tel" inputmode="tel" placeholder="+7 (7__) ___-__-__" value="${esc(phoneTxt(e.phone))}"></label>
-  <label class="fld">Адрес объекта<input class="in" data-f="address" value="${esc(e.address)}"></label>
-  <span class="sm">Создан: ${dateTime(e.created)}</span>
-  <h2>Помещения (${e.rooms.length})</h2>` +
+  const nl = e.rooms.reduce((a, r) => a + (r.lights || []).length, 0);
+  const HERO_P = `<div class="hero"><span class="hl">Итого по проекту</span><span class="hsum">${sumS(tot)}</span><div class="hst"><span>${I.door}${e.rooms.length} пом.</span><span>${I.ruler}${num(area)} м²</span>${nl ? `<span>${I.bulb}${nl} шт</span>` : `<span>P ${num(per)} м</span>`}</div></div>`;
+  mn.innerHTML = HERO_P + (e.id === DEMO_ID ? `<div class="card col demo" style="gap:6px;background:#FFF3D6"><span class="b">Это пример проекта</span><span class="sm">Откройте комнаты: чертёж, софиты, трек, подшторник, 3D днём и ночью, смета и PDF для клиента. Так будут выглядеть ваши проекты.</span><button class="btn o" data-a="delDemo">Удалить пример</button></div>` : '') + `<div class="card icard"><div class="ihd"><span class="b">Клиент</span><span class="sm">Создан: ${dateTime(e.created)}</span></div>
+  <div class="irow"><span class="ic">${I.person}</span><label class="fld f1">Имя клиента<input class="in" data-f="client" value="${esc(e.client)}" autocomplete="off"></label></div>
+  <div class="irow"><span class="ic">${I.phone}</span><label class="fld f1">Телефон<input class="in phone" data-f="phone" type="tel" inputmode="tel" placeholder="+7 (7__) ___-__-__" value="${esc(phoneTxt(e.phone))}"></label></div>
+  <div class="irow"><span class="ic">${I.pin}</span><label class="fld f1">Адрес объекта<input class="in" data-f="address" value="${esc(e.address)}"></label></div></div>
+  <h2>Помещения <span class="cnt">${e.rooms.length}</span></h2>` +
     (e.rooms.length ? e.rooms.map(r => {
       const lights = r.lights.length || Object.entries(r.quantities).filter(([k, v]) => v > 0 && PXC().some(x => x.id === k && x.category === 'LIGHT' && !x.perMeter)).reduce((a, [, v]) => a + v, 0);
       return `<div class="card pcard tap" data-room="${esc(r.id)}">${roomCanvas(r)}<div class="col f1"><span class="b">${esc(r.name)}</span><span class="sm">S = ${num(R.area(r))} м² · P = ${num(R.perimeter(r))} м</span>${lights ? `<span class="sm">Светильников: ${Math.floor(lights)} шт</span>` : ''}</div><span class="b">${sumS(Calc.roomTotal(r, PXC()))}</span></div>`;
     }).join('') : `<p class="sm" style="margin:0">Помещений пока нет. Нажмите «Добавить помещение» и начертите комнату.</p>`) +
     `<button class="btn o" data-a="addRoom">${I.plus}Добавить помещение</button>
   ${e.rooms.length ? `<div class="card tap aptcard" data-a="openApt"><canvas id="aptThumb" class="art"></canvas><div class="row"><span class="b f1">План квартиры</span><span class="sm">все комнаты вместе ›</span></div></div>` : ''}
-  <div class="card col" style="gap:8px"><span class="b">Монтаж</span><input class="in" type="datetime-local" data-mount value="${e.mountAt ? toLocalInput(e.mountAt) : ''}">${e.mountAt ? '' : '<span class="sm">Дата не назначена</span>'}</div>
+  <div class="card col" style="gap:8px"><span class="b ttl">${I.cal}Монтаж</span><input class="in" type="datetime-local" data-mount value="${e.mountAt ? toLocalInput(e.mountAt) : ''}">${e.mountAt ? '' : '<span class="sm">Дата не назначена</span>'}</div>
   <div class="card col" style="gap:6px"><span class="b">Оплата клиента</span>
     ${(e.payments || []).length ? e.payments.map((p, i) => `<div class="ln"><span class="f1">${esc(p.note || 'Оплата')} <span class="sm">${dateTime(p.at)}</span></span>${sumS(p.amount)}<button class="more" data-delpay="${i}" aria-label="Удалить оплату">✕</button></div>`).join('') : '<span class="sm">Оплат пока нет</span>'}
     <div class="row"><span class="f1">Остаток</span><b>${sumS(Math.max(0, tot - paid))}</b></div>
     <button class="btn t" data-a="addPay">${paid ? 'Добавить оплату' : 'Внести аванс'}</button></div>
-  <div class="tot"><div class="row"><span>Площадь всего</span><span class="nw">${num(area)} м²</span></div><div class="row"><span>Периметр всего</span><span class="nw">${num(per)} м</span></div>
-  <hr style="border:0;border-top:1px solid rgba(255,255,255,.3)"><div class="row"><span class="b">ИТОГО ПО ПРОЕКТУ</span><span class="big">${sumS(tot)}</span></div></div>
   ${projectShopCard(e)}
   ${e.rooms.length ? `<button class="btn o" data-a="pdfFirm">Замеры для фирмы (PDF)</button><button class="btn o" data-a="pdfClient">Проект для клиента (PDF)</button><span class="sm">Для фирмы — только размеры полотна, без клиента и цен. Для клиента — весь проект без цен.</span>` : ''}
   <button class="btn r" data-a="delEst">${I.del}Удалить проект</button>`;
@@ -165,7 +173,7 @@ function paySheet(e) {
 // ---------- комната ----------
 function vRoom(eid, rid) {
   const e = est(eid), r = e && e.rooms.find(x => x.id === rid); if (!r) return back();
-  hd.innerHTML = HB(r.name, `<button class="ib" data-a="copyRoom" aria-label="Копировать">${I.copy}</button><button class="ib red" data-a="delRoom" aria-label="Удалить">${I.del}</button>`);
+  hd.innerHTML = HB(r.name, themeBtn() + `<button class="ib" data-a="copyRoom" aria-label="Копировать">${I.copy}</button><button class="ib red" data-a="delRoom" aria-label="Удалить">${I.del}</button>`);
   const cats = c => PXC().filter(x => x.category === c);
   const opt = (list, sel) => list.map(p => `<option value="${esc(p.id)}" ${p.id === sel ? 'selected' : ''}>${esc(shortName(p.name))} — ${esc(money(p.price))}/${unitOf(p)}</option>`).join('');
   const hs = R.hasShape(r), profs = hs ? [...new Set(r.shape.map((_, i) => R.wallProfile(r, i)))] : [r.profileId];
@@ -173,7 +181,9 @@ function vRoom(eid, rid) {
   const qty = x => { const q = r.quantities[x.id] || 0; return `<div class="row" style="padding:4px 0"><div class="col f1"><span>${esc(x.name)}</span><span class="sm">${esc(money(x.price))} за ${x.perMeter ? 'м' : unitOf(x)}${q > 0 ? ' · = ' + esc(money(x.price * q)) : ''}</span></div>
     ${x.perMeter ? `<input class="in qm" data-q="${esc(x.id)}" inputmode="decimal" placeholder="метров" value="${numTxt(q)}">` : `<div class="qty"><button class="qb" data-dq="${esc(x.id)}" data-d="-1" aria-label="Меньше">−</button><b>${Math.floor(q)}</b><button class="qb" data-dq="${esc(x.id)}" data-d="1" aria-label="Больше">+</button></div>`}</div>`; };
   const L = Calc.lines(r, PXC());
-  mn.innerHTML = `<div class="roompic tap" data-a="openPlan">${roomCanvas(r)}${hs ? `<span class="sp">S = ${num(R.area(r))} м² · P = ${num(R.perimeter(r))} м</span>` : ''}</div>
+  const ri = e.rooms.indexOf(r), nlr = (r.lights || []).length;
+  mn.innerHTML = `<div class="hero"><span class="hov">${esc(e.client || 'Проект')} · помещение ${ri + 1} из ${e.rooms.length}</span><span class="hl">Стоимость помещения</span><span class="hsum">${sumS(Calc.roomTotal(r, PXC()))}</span><div class="hst">${hs ? `<span>${I.ruler}S ${num(R.area(r))} м²</span><span>P ${num(R.perimeter(r))} м</span>` : ''}${nlr ? `<span>${I.bulb}${nlr} шт</span>` : ''}</div></div>
+  <div class="roompic tap" data-a="openPlan">${roomCanvas(r)}${hs ? `<span class="sp">S = ${num(R.area(r))} м² · P = ${num(R.perimeter(r))} м</span>` : ''}</div>
   ${hs ? '<p class="sm" style="margin:0">Нажмите на чертёж, чтобы изменить стены, софиты, треки и подшторник.</p><button class="btn" data-a="open3d">Посмотреть в 3D</button>' : (r.manual || r.length ? `<p class="sm" style="margin:0">${r.shape.length || !(r.quantities && Object.keys(r.quantities).length) ? 'Комната ещё не начерчена. Нарисуйте стены и углы, затем впишите замеры.' : 'Эта комната посчитана в старой версии без чертежа. Цифры сохранены. Чтобы перейти на чертёж, нарисуйте комнату.'}</p><button class="btn p" data-a="openPlan">Нарисовать комнату</button>` : '')}
   <label class="fld">Название помещения<input class="in" data-rf="name" value="${esc(r.name)}"></label>
   <label class="fld">Высота потолка, м<input class="in" id="roomH" inputmode="decimal" placeholder="2,70" value="${r.height ? numTxt(r.height) : ''}"><span class="sm" id="roomHh">По ней строится 3D. Пусто — 2,7 м. Можно в см: 270</span></label>
@@ -296,7 +306,9 @@ function priceSheet(item, isNew) {
 // ---------- настройки ----------
 function vSettings() {
   const s = S.settings; hd.innerHTML = HB('Настройки');
-  mn.innerHTML = `<div class="card col" style="gap:8px"><span class="b">Язык</span><div class="v3bar"><button class="chip ${S.settings.lang === 'kk' ? '' : 'on'}" data-a="langRu">Русский</button><button class="chip ${S.settings.lang === 'kk' ? 'on' : ''}" data-a="langKk">Қазақша</button></div></div>
+  const th = s.theme || 'auto';
+  mn.innerHTML = `<div class="card col" style="gap:8px"><span class="b">Оформление</span><div class="v3bar"><button class="chip ${th === 'light' ? 'on' : ''}" data-a="themeL">${I.sun} Светлое</button><button class="chip ${th === 'dark' ? 'on' : ''}" data-a="themeD">${I.moon} Тёмное</button><button class="chip ${th === 'auto' ? 'on' : ''}" data-a="themeA">Как в телефоне</button></div><span class="sm">«Как в телефоне» — само включает тёмное, когда телефон переходит в ночной режим. Кнопка с луной или солнцем в шапке тоже переключает.</span></div>
+  <div class="card col" style="gap:8px"><span class="b">Язык</span><div class="v3bar"><button class="chip ${S.settings.lang === 'kk' ? '' : 'on'}" data-a="langRu">Русский</button><button class="chip ${S.settings.lang === 'kk' ? 'on' : ''}" data-a="langKk">Қазақша</button></div></div>
   <div class="card col" style="gap:10px"><span class="b">Данные для сметы</span>
   <label class="fld">Название компании / мастер<input class="in" data-set="company" value="${esc(s.company)}"></label>
   <label class="fld">Ваш телефон<input class="in" data-set="companyPhone" type="tel" value="${esc(s.companyPhone)}"></label>
@@ -394,6 +406,8 @@ document.addEventListener('click', ev => {
   else if (a === 'openApt') openApartment(e.id);
   else if (['goods', 'goodsP', 'shopSel', 'shopCmp', 'shopOrder'].includes(a)) shopAction(a, e);
   else if (a.startsWith('ex')) exAction(a, el);
+  else if (a === 'theme') { S.settings.theme = isDark() ? 'light' : 'dark'; saveLocal(); render(); }
+  else if (a === 'themeL' || a === 'themeD' || a === 'themeA') { S.settings.theme = { themeL: 'light', themeD: 'dark', themeA: 'auto' }[a]; saveLocal(); render(); }
   else if (a === 'langRu' || a === 'langKk') { S.settings.lang = a === 'langKk' ? 'kk' : 'ru'; saveLocal(); render(); }
   else if (a.startsWith('sec')) secAction(a, el);
   else if (a === 'pdfFirm') sharePdf(e, false);
