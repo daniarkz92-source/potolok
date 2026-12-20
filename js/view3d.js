@@ -72,7 +72,7 @@ function fixture(g, key, par, night, lc) {
 
 
 // ================== НОВОЕ: «настоящий» 3D (тени, отражения, свет, мебель) ==================
-const H = 2.7;
+let H = 2.7; // высота потолка: у каждой комнаты своя (room.height, 1,8–6 м), иначе 2,7 м — ставится в open3D
 const rnd = (s => () => (s = (s * 16807) % 2147483647) / 2147483647)(12345);
 
 // ---------- фактуры (рисуются в программе, файлов не нужно) ----------
@@ -904,6 +904,7 @@ export async function open3D(host, room, prices, opts, onPick) {
   const prev = ctx && ctx.cam && ctx.controls ? { id: ctx.roomId, inside: ctx.inside, pos: ctx.cam.position.toArray(), target: ctx.controls.target.toArray() } : null;
   close3D();
   const my = { roomId: room.id, inside: !!opts.inside }; ctx = my;
+  H = room.height >= 1.8 && room.height <= 6 ? +room.height : 2.7;
   const level = opts.level && opts.level !== 'auto' ? opts.level : autoLevel(opts.autoHint), L = LEVELS[level] || LEVELS.good;
   Q.tex = L.tex; Q.models = L.models;
   const W = host.clientWidth || 360, Hh = host.clientHeight || 360, dpr = Math.min(L.dpr, devicePixelRatio || 1);

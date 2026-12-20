@@ -176,13 +176,14 @@ function vRoom(eid, rid) {
   mn.innerHTML = `<div class="roompic tap" data-a="openPlan">${roomCanvas(r)}${hs ? `<span class="sp">S = ${num(R.area(r))} м² · P = ${num(R.perimeter(r))} м</span>` : ''}</div>
   ${hs ? '<p class="sm" style="margin:0">Нажмите на чертёж, чтобы изменить стены, софиты, треки и подшторник.</p><button class="btn" data-a="open3d">Посмотреть в 3D</button>' : (r.manual || r.length ? `<p class="sm" style="margin:0">${r.shape.length || !(r.quantities && Object.keys(r.quantities).length) ? 'Комната ещё не начерчена. Нарисуйте стены и углы, затем впишите замеры.' : 'Эта комната посчитана в старой версии без чертежа. Цифры сохранены. Чтобы перейти на чертёж, нарисуйте комнату.'}</p><button class="btn p" data-a="openPlan">Нарисовать комнату</button>` : '')}
   <label class="fld">Название помещения<input class="in" data-rf="name" value="${esc(r.name)}"></label>
+  <label class="fld">Высота потолка, м<input class="in" id="roomH" inputmode="decimal" placeholder="2,70" value="${r.height ? numTxt(r.height) : ''}"><span class="sm" id="roomHh">По ней строится 3D. Пусто — 2,7 м. Можно в см: 270</span></label>
   <label class="fld">Полотно<span class="selwrap"><select data-sel="canvasId">${opt(cats('CANVAS'), r.canvasId)}</select></span></label>
   <label class="fld">Профиль<span class="selwrap"><select data-sel="profileId">${profs.length > 1 ? '<option value="" selected>Разные по стенам</option>' : ''}${opt(cats('PROFILE'), profs.length > 1 ? null : profs[0])}</select></span></label>
   <label class="fld">Вставка<span class="selwrap"><select data-sel="insertId"><option value="">Без вставки</option>${opt(cats('INSERT'), r.insertId)}</select></span></label>
   ${hs && r.insertId ? `<span class="sm">Считается по стенам с галтелью: ${num(Calc.insertMeters(r, PXC()))} м</span>` : ''}
   ${extras.length ? `<h2>Дополнительно</h2><div class="card">${extras.map(qty).join('')}</div>` : ''}
   <h2>Подробный расчёт</h2><div class="card">${L.length ? L.map(l => `<div class="ln"><span class="f1 sm">${esc(l.name)}<br>${num(l.qty)} ${l.unit} × ${esc(money(l.price))}</span>${sumS(l.sum)}</div>`).join('') : '<span class="sm">Пока пусто</span>'}</div>
-  <label class="fld">Заметки к комнате<textarea class="in" data-rf="notes" placeholder="Высота потолка, трубы, люстра клиента…">${esc(r.notes || '')}</textarea></label>
+  <label class="fld">Заметки к комнате<textarea class="in" data-rf="notes" placeholder="Трубы, люстра клиента…">${esc(r.notes || '')}</textarea></label>
   <div style="height:64px"></div>`;
   const bar = document.createElement('div'); bar.className = 'bar'; bar.innerHTML = `<span>Стоимость помещения</span><span class="big">${sumS(Calc.roomTotal(r, PXC()))}</span>`; document.body.appendChild(bar);
 }
@@ -418,6 +419,11 @@ document.addEventListener('input', ev => {
   else if (s.t === 'room') {
     const e = est(s.eid), r = e.rooms.find(x => x.id === s.rid);
     if (t.dataset.rf) { r[t.dataset.rf] = t.value; if (t.dataset.rf === 'name') hd.querySelector('h1').textContent = t.value; touchEst(e); }
+    else if (t.id === 'roomH') {
+      // высота потолка: пока печатают «27…» (сантиметры) — ошибку не показываем
+      const v = ceilParse(t.value), bad = t.value.trim() && v == null && !/^\d{1,2}$/.test(t.value.trim()); r.height = v; touchEst(e);
+      const h = document.getElementById('roomHh'); h.textContent = tr(bad ? 'Впишите от 1,8 до 6 м (или 180–600 см)' : 'По ней строится 3D. Пусто — 2,7 м. Можно в см: 270'); h.style.color = bad ? '#c62828' : '';
+    }
     else if (t.dataset.q) { r.quantities[t.dataset.q] = Math.max(0, parseNum(t.value) || 0); touchEst(e); document.querySelector('.bar .big').innerHTML = sumS(Calc.roomTotal(r, PXC())); }
   } else if (s.t === 'settings' && t.dataset.set) { S.settings[t.dataset.set] = t.value.trim() || (t.dataset.set === 'currency' ? '₸' : ''); saveLocal(); }
 });

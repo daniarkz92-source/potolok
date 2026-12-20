@@ -364,8 +364,11 @@ const Lights = {
 function newRoom(name) {
   return { id: uid(), name: name || 'Комната', length: 4, width: 3, manual: false, manualArea: 0, manualPerimeter: 0, canvasId: null, profileId: null, insertId: null, quantities: {}, useShape: false, shape: [], wallProfiles: [], wallCurtains: [], wallLens: [], lights: [], tracks: [], planX: 0, planY: 0, planRot: 0, planPlaced: false, notes: '' };
 }
+// 3.22: высота потолка комнаты (м). «2,8» — метры, «280» (больше 20) — сантиметры; пусто или вне 1,8–6 м — null (тогда 2,7 м)
+const ceilParse = t => { let v = parseFloat(String(t || '').replace(/\s/g, '').replace(',', '.')); if (!isFinite(v)) return null; if (v > 20) v /= 100; return v >= 1.8 && v <= 6 ? Math.round(v * 100) / 100 : null; };
 const R = {
   hasShape: r => r.useShape && r.shape.length >= 3,
+  ceilH: r => (r.height >= 1.8 && r.height <= 6 ? +r.height : 2.7),
   wallLen: (r, i) => r.wallLens[i] ?? Geo.wall(r.shape, i),
   wallProfile: (r, i) => r.wallProfiles[i] ?? r.profileId,
   curtainLen(r, i) { const c = r.wallCurtains[i]; if (!c) return 0; const w = R.wallLen(r, i); return c.length != null ? Math.min(c.length, w) : w; },
