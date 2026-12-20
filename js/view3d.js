@@ -601,12 +601,26 @@ function buildPro(room, prices, opts) {
     walls.push({ i, a, b, nx, nz, len, mid, holes: [] });
   }
   const W = walls.filter(Boolean);
-  // ---- где окно и дверь
+  // ---- подшторники (нарисованные и «по стене целиком»)
+  const rails = [];
+  (room.tracks || []).forEach(t => { const p = by[t.trackId]; if (p && p.category === 'CURTAIN') rails.push(t.pts); });
+  W.forEach(w => { const c = room.wallCurtains[w.i]; if (!c || !by[c.id]) return; const f = clamp((c.length ?? R.wallLen(room, w.i)) / Math.max(R.wallLen(room, w.i), 1e-6), 0.05, 1), off = 0.12, half = w.len * f / 2 - (f >= 0.999 ? off : 0), dx = (w.b.x - w.a.x) / w.len, dy = (w.b.y - w.a.y) / w.len, m = { x: w.mid.x + w.nx * off, y: w.mid.y + w.nz * off }; rails.push([{ x: m.x - dx * half, y: m.y - dy * half }, { x: m.x + dx * half, y: m.y + dy * half }]); });
+  // ---- где окно и дверь: расставил мастер («Окна и двери» на чертеже) — как там; иначе окно только за подшторником (нет подшторника — нет окна)
   const OPN = Array.isArray(room.openings) ? room.openings.filter(o => o && OPN_DEF[o.kind] && walls[o.wall]) : null;
   const opnWin = OPN && OPN.find(o => o.kind === 'window' || o.kind === 'balcony');
-  let winWall = (opnWin && walls[opnWin.wall]) || W.find(w => room.wallCurtains[w.i]);
-  const vent = room.lights.find(l => (by[l.id] || {}).look === 'VENT');
-  const distW = (w, p) => Lights.distToEdges([w.a, w.b], p);
+  const distW = (w, p) => Lights.distToEdges([w.a, w.b], p), autoWins = [];
+  if (!OPN) rails.forEach(pts => {
+    let sg = null; for (let i = 0; i + 1 < pts.length; i++) { const a = pts[i], b = pts[i + 1], rl = Math.hypot(b.x - a.x, b.y - a.y); if (!sg || rl > sg.rl) sg = { a, b, rl }; }
+    if (!sg || sg.rl < 0.4) return;
+    const { a, b, rl } = sg, m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; let ww = null, bd = 0.7;
+    W.forEach(w => { if (w.len < 0.6 || Math.abs(((b.x - a.x) * (w.b.x - w.a.x) + (b.y - a.y) * (w.b.y - w.a.y)) / (rl * w.len)) < 0.9) return; const d = distW(w, m); if (d < bd) { bd = d; ww = w; } });
+    if (!ww || autoWins.some(x => x.w === ww)) return;
+    const t = clamp(((m.x - ww.a.x) * (ww.b.x - ww.a.x) + (m.y - ww.a.y) * (ww.b.y - ww.a.y)) / (ww.len * ww.len), 0, 1);
+    autoWins.push({ w: ww, q: { x: ww.a.x + (ww.b.x - ww.a.x) * t, y: ww.a.y + (ww.b.y - ww.a.y) * t }, width: Math.max(0.5, Math.min(rl * 0.6, 2.0, ww.len * 0.8)) });
+  });
+  let winWall = (opnWin && walls[opnWin.wall]) || (autoWins[0] && autoWins[0].w);
+  const hasWin = !!winWall, vent = room.lights.find(l => (by[l.id] || {}).look === 'VENT');
+  // без окна стена «у окна» нужна только для расстановки мебели
   if (!winWall) winWall = vent ? W.slice().sort((p, q) => distW(q, vent) - distW(p, vent))[0] : W.slice().sort((p, q) => q.len - p.len)[0];
   const parallel = (w1, w2) => Math.abs(w1.nx * w2.nx + w1.nz * w2.nz) > 0.95;
   const opp = W.filter(w => w !== winWall && parallel(w, winWall)).sort((p, q) => q.len - p.len)[0];
@@ -632,7 +646,7 @@ function buildPro(room, prices, opts) {
   { const blk = new THREE.Mesh(cg, new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide })); blk.castShadow = true; blk.userData.ptHide = true; blk.position.y = 0.01; scene.add(blk); } // потолок не пропускает солнце
   // ---- мебель
   const fr = w => wallFrame(w), add = o => { scene.add(o); return o; };
-  const winW = Math.min(1.8, winWall.len * 0.5), winH = 1.5, winV = 0.85;
+  const winH = 1.5, winV = 0.85;
   const keep = []; // перед дверью, аркой и балконной дверью мебель не ставим
   let winAt = null;
   if (OPN) OPN.forEach(o => {
@@ -647,7 +661,11 @@ function buildPro(room, prices, opts) {
     } else if (o.kind === 'arch') { w.holes.push({ pts: [[u0, 0], [u0, oh], [u1, oh], [u1, 0]] }); add(f.place(archUnit(ow, oh, wallMat), u)); keep.push({ f, u0: u0 - 0.05, u1: u1 + 0.05, d: 0.8 }); }
     else { const d = door(); d.scale.set((o.flip ? -1 : 1) * ow / 0.94, oh / 2.1, 1); add(f.place(d, u, 0)); keep.push({ f, u0: u0 - 0.05, u1: u1 + 0.05, d: Math.min(1.0, ow + 0.1) }); }
   });
-  else { const f = fr(winWall), u = winWall.len / 2; winWall.holes.push({ u0: u - winW / 2, u1: u + winW / 2, v0: winV, v1: winV + winH }); const wu = windowUnit(winW, winH, night); wu.position.y = winV; add(f.place(wu, u)); }
+  else autoWins.forEach(({ w, q, width }) => {
+    const f = fr(w), u = clamp(f.uOf(q), width / 2 + 0.05, Math.max(width / 2 + 0.05, w.len - width / 2 - 0.05));
+    w.holes.push({ u0: u - width / 2, u1: u + width / 2, v0: winV, v1: winV + winH }); const wu = windowUnit(width, winH, night); wu.position.y = winV; add(f.place(wu, u));
+    if (!winAt) { const p = f.pt(u, 0); winAt = { x: p.x, y: p.y }; }
+  });
   const blocked = (f, u, off, w, d) => keep.length && [0, 0.25, 0.5, 0.75, 1].some(a => [0, 0.25, 0.5, 0.75, 1].some(b => { const p = f.pt(u - w / 2 + w * a, off + d * b); return keep.some(k => { const uu = k.f.uOf(p), nn = k.f.nOf(p); return uu > k.u0 && uu < k.u1 && nn > -0.05 && nn < k.d; }); }));
   const inRoom = (f, u, off, w, d) => [[u - w / 2, off], [u + w / 2, off], [u - w / 2, off + d], [u + w / 2, off + d], [u, off + d / 2]].every(([uu, ww]) => { const q = f.pt(Math.min(Math.max(uu, 0.03), f.len - 0.03), ww + 0.02); return Lights.inside(shape, q); });
   const put = (f, obj, u, off, w, d) => { if (u - w / 2 < -0.01 || u + w / 2 > f.len + 0.01 || !inRoom(f, u, off, w, d) || blocked(f, u, off, w, d)) return null; obj.userData.furn = true; return add(f.place(obj, u, off)); };
@@ -710,13 +728,13 @@ function buildPro(room, prices, opts) {
       const le = swE('led', 'led'), strip = boxAlong(ia, ib, 0.02, 0.02, H - 0.03, new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffe0b0, emissiveIntensity: night ? 3 : 0.6 })); scene.add(strip); le.objs.push(strip);
       const gl = new THREE.Mesh(new THREE.PlaneGeometry(len, 0.9), new THREE.MeshBasicMaterial({ color: night ? 0xffcf88 : 0xfff2dc, map: glow, transparent: true, opacity: night ? 0.4 : 0.12, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
       gl.position.set(mid.x + nx * 0.004, H - 0.45, mid.y + nz * 0.004); gl.lookAt(mid.x + nx, H - 0.45, mid.y + nz); gl.userData.ptHide = true; scene.add(gl); le.vis.push(gl);
-      if (night) ledLights.push([mid.x + nx * 0.2, mid.y + nz * 0.2, len, le]);
+      if (night) ledLights.push([w, le]);
     } else if (look === 'SHADOW') {
       // теневой профиль со светодиодной лентой: светится сам зазор, свет ложится на стену сверху вниз; клавишей гаснет — снова тёмная щель
       const le = swE('led', 'led'), gap = boxAlong(ia, ib, 0.03, 0.012, H - 0.006, new THREE.MeshStandardMaterial({ color: 0x0a0a0a, roughness: 1, emissive: 0xffe0b0, emissiveIntensity: night ? 2.6 : 0.5 })); scene.add(gap); le.objs.push(gap);
       const gl = new THREE.Mesh(new THREE.PlaneGeometry(len, 0.7), new THREE.MeshBasicMaterial({ color: night ? 0xffcf88 : 0xfff2dc, map: glow, transparent: true, opacity: night ? 0.42 : 0.1, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
       gl.position.set(mid.x + nx * 0.004, H - 0.35, mid.y + nz * 0.004); gl.lookAt(mid.x + nx, H - 0.35, mid.y + nz); gl.userData.ptHide = true; scene.add(gl); le.vis.push(gl);
-      if (night) ledLights.push([mid.x + nx * 0.15, mid.y + nz * 0.15, len, le]);
+      if (night) ledLights.push([w, le]);
     }
     else scene.add(boxAlong(ia, ib, 0.03, 0.035, H - 0.018, new THREE.MeshStandardMaterial({ color: look === 'BAGUETTE_INSERT' ? 0xf2f2f2 : 0xffffff, roughness: 0.6 })));
   });
@@ -750,9 +768,6 @@ function buildPro(room, prices, opts) {
     });
   });
   // ---- подшторники и шторы
-  const rails = [];
-  (room.tracks || []).forEach(t => { const p = by[t.trackId]; if (p && p.category === 'CURTAIN') rails.push(t.pts); });
-  W.forEach(w => { const c = room.wallCurtains[w.i]; if (!c || !by[c.id]) return; const f = clamp((c.length ?? R.wallLen(room, w.i)) / Math.max(R.wallLen(room, w.i), 1e-6), 0.05, 1), off = 0.12, half = w.len * f / 2 - (f >= 0.999 ? off : 0), dx = (w.b.x - w.a.x) / w.len, dy = (w.b.y - w.a.y) / w.len, m = { x: w.mid.x + w.nx * off, y: w.mid.y + w.nz * off }; rails.push([{ x: m.x - dx * half, y: m.y - dy * half }, { x: m.x + dx * half, y: m.y + dy * half }]); });
   const fabric = pbr('rough_linen', 0.5, { gray: true, color: kind === 'bed' ? 0x7c8a8f : 0xd3c2a6, side: THREE.DoubleSide }), tulle = new THREE.MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: 0.35, roughness: 1, side: THREE.DoubleSide, depthWrite: false });
   rails.forEach(pts => {
     for (let i = 0; i + 1 < pts.length; i++) {
@@ -767,13 +782,16 @@ function buildPro(room, prices, opts) {
   // ---- освещение сцены
   const pm = opts.pmrem; scene.environment = pm; scene.environmentIntensity = night ? 0.03 : 0.3;
   if (!night) {
-    scene.add(new THREE.HemisphereLight(0xfff6ea, 0xb89a78, 0.55));
+    scene.add(new THREE.HemisphereLight(0xfff6ea, 0xb89a78, hasWin ? 0.55 : 0.9));
+  }
+  if (!night && hasWin) {
     const wc = winWall.mid, sunPos = new THREE.Vector3(wc.x - winWall.nx * 5 + winWall.nz * 1.6, 1.6 + 3.4, wc.y - winWall.nz * 5 - winWall.nx * 1.6);
     const sun = new THREE.DirectionalLight(0xffe9c8, 7); sun.position.copy(sunPos); sun.target.position.set(wc.x + winWall.nx * 2.35 - winWall.nz * 0.75, 0, wc.y + winWall.nz * 2.35 + winWall.nx * 0.75); scene.add(sun, sun.target);
     sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); const sc = sun.shadow.camera; sc.left = sc.bottom = -6; sc.right = sc.top = 6; sc.near = 0.5; sc.far = 20; sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02; sun.shadow.radius = 4;
     // мягкий свет от окна
     const sky = new THREE.SpotLight(0xdbe8ff, 18, 0, 1.2, 1, 1.4); sky.position.set(wc.x + winWall.nx * 0.1, 1.7, wc.y + winWall.nz * 0.1); sky.target.position.set(wc.x + winWall.nx * 3, 0.6, wc.y + winWall.nz * 3); scene.add(sky, sky.target);
-  } else {
+  }
+  if (night) {
     // НОЧЬ — свет как в жизни: каждый светильник даёт свой световой поток (люмены), прямой свет — от самих светильников (с тенями),
     // а свет, отражённый от потолка, стен и пола, считается по формуле многократных отражений: E = Φ·ρ / (S·(1−ρ)).
     // Масштаб: 1 ед. потока ≈ 160 лм (софит GX53 ≈ 600 лм, люстра ≈ 5000 лм, LED-профиль ≈ 300 лм/м).
@@ -785,7 +803,17 @@ function buildPro(room, prices, opts) {
       e.lights.push([sp, I]); e.flux += I * 2 * Math.PI * (1 - Math.cos(ang * (1 - pen / 2)));
     });
     points.forEach(([x, y, z, c, k, e]) => { const pl = new THREE.PointLight(c, 2.6 * k, 0, 2); pl.position.set(x, y, z); if (k === 1) { pl.castShadow = true; pl.shadow.mapSize.set(512, 512); pl.shadow.bias = -0.002; pl.shadow.radius = 4; } scene.add(pl); e.lights.push([pl, 2.6 * k]); e.flux += 2.6 * k * 4 * Math.PI; });
-    ledLights.forEach(([x, z, len, e]) => { const pl = new THREE.PointLight(0xffd59a, 0.12 * len, 0, 2); pl.position.set(x, H - 0.15, z); scene.add(pl); e.lights.push([pl, 0.12 * len]); e.flux += 2.3 * len; });
+    // подсветка профиля светит ровно по всей длине: видимый свет на стене — полоса свечения, а комнату подсвечивают
+    // несколько слабых источников подальше от стены и потолка (один яркий у середины стены давал пятно)
+    ledLights.forEach(([w, e]) => {
+      const k = Math.max(1, Math.round(w.len / 2.5)), I = 0.12 * w.len / k;
+      for (let i = 0; i < k; i++) {
+        const t = (i + 0.5) / k, bx = w.a.x + (w.b.x - w.a.x) * t, bz = w.a.y + (w.b.y - w.a.y) * t;
+        const off = Lights.inside(shape, { x: bx + w.nx * 0.8, y: bz + w.nz * 0.8 }) ? 0.8 : 0.3;
+        const pl = new THREE.PointLight(0xffd59a, I, 0, 2); pl.position.set(bx + w.nx * off, H - 0.45, bz + w.nz * off); scene.add(pl); e.lights.push([pl, I]);
+      }
+      e.flux += 2.3 * w.len;
+    });
     if (kind === 'bed') scene.traverse(o => { if (o.material && o.material.emissiveIntensity === 1.2 && o.geometry.type === 'CylinderGeometry') { const wp = new THREE.Vector3(); o.getWorldPosition(wp); const pl = new THREE.PointLight(0xffc985, 1.6, 0, 2); pl.position.copy(wp); scene.add(pl); flux += 1.6 * 4 * Math.PI * 0.6; } });
     // отражённый свет: потолок, стены, пол — по их цвету
     const Af = Math.max(1, Geo.area(shape)), Aw = W.reduce((t, w) => t + w.len, 0) * H, A = 2 * Af + Aw, lum = c => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
@@ -811,7 +839,7 @@ function buildPro(room, prices, opts) {
       m.material.emissiveIntensity = on ? m.userData.ei : 0;
     }));
   });
-  return { scene, keys, reflector, picks, win: winAt || (winWall ? { x: winWall.mid.x, y: winWall.mid.y } : null), furnObjs, fmode, walls: W, look: { wallMat, floor, kind, fkey, wallHex, relight: my3.relight, sw: { groups: SWG, SW, entries: SWE, apply: my3.swApply } } };
+  return { scene, keys, reflector, picks, win: winAt, furnObjs, fmode, walls: W, look: { wallMat, floor, kind, fkey, wallHex, relight: my3.relight, sw: { groups: SWG, SW, entries: SWE, apply: my3.swApply } } };
 }
 
 
