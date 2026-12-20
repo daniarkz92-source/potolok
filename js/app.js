@@ -138,6 +138,7 @@ function vEstimate(id) {
     }).join('') : `<p class="sm" style="margin:0">Помещений пока нет. Нажмите «Добавить помещение» и начертите комнату.</p>`) +
     `<button class="btn o" data-a="addRoom">${I.plus}Добавить помещение</button>
   ${e.rooms.length ? `<div class="card tap aptcard" data-a="openApt"><canvas id="aptThumb" class="art"></canvas><div class="row"><span class="b f1">План квартиры</span><span class="sm">все комнаты вместе ›</span></div></div>` : ''}
+  ${e.rooms.length ? `<div class="card col wacard" style="gap:8px"><button class="btn wa" data-a="waSend">${I.wa}Смета в WhatsApp</button><span class="sm">Клиенту придёт текст: комнаты, суммы и итог. Если телефон клиента вписан — откроется сразу его чат.</span></div>` : ''}
   <div class="card col" style="gap:8px"><span class="b ttl">${I.cal}Монтаж</span><input class="in" type="datetime-local" data-mount value="${e.mountAt ? toLocalInput(e.mountAt) : ''}">${e.mountAt ? '' : '<span class="sm">Дата не назначена</span>'}</div>
   <div class="card col" style="gap:6px"><span class="b">Оплата клиента</span>
     ${(e.payments || []).length ? e.payments.map((p, i) => `<div class="ln"><span class="f1">${esc(p.note || 'Оплата')} <span class="sm">${dateTime(p.at)}</span></span>${sumS(p.amount)}<button class="more" data-delpay="${i}" aria-label="Удалить оплату">✕</button></div>`).join('') : '<span class="sm">Оплат пока нет</span>'}
@@ -412,6 +413,7 @@ document.addEventListener('click', ev => {
   else if (a.startsWith('sec')) secAction(a, el);
   else if (a === 'pdfFirm') sharePdf(e, false);
   else if (a === 'pdfClient') sharePdf(e, true);
+  else if (a === 'waSend') waSend(e);
   else if (a.startsWith('apt')) aptAction(a);
   else if (a === 'openFoto') { FP = null; push({ t: 'fp', eid: e.id, rid: r.id }); }
   else if (a === 'open3d') { V3.canvasId = null; push({ t: '3d', eid: e.id, rid: r.id }); }
