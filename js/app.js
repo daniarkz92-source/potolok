@@ -78,11 +78,11 @@ function render() {
   CANV.clear(); cvN = 0; document.querySelector('.bar')?.remove();
   const s = top_(); if (s?.t !== '3d') { photoAbort?.abort(); window.close3D?.(); }
   if (!s) { if (tab === 'est') vEstimates(); else if (tab === 'ex') vExamples(); else vPrices(); }
-  else if (s.t === 'est') vEstimate(s.id); else if (s.t === 'room') vRoom(s.eid, s.rid); else if (s.t === 'plan') vPlan(); else if (s.t === 'ex') vExample(s.i); else if (s.t === 'myex') vMyExample(s.id); else if (s.t === 'exedit') vExEdit(); else if (s.t === 'settings') vSettings(); else if (s.t === '3d') v3D(s.eid, s.rid); else if (s.t === 'apt') vApartment(s.eid); else if (s.t === 'goods') vGoods(s);
+  else if (s.t === 'est') vEstimate(s.id); else if (s.t === 'room') vRoom(s.eid, s.rid); else if (s.t === 'plan') vPlan(); else if (s.t === 'ex') vExample(s.i); else if (s.t === 'myex') vMyExample(s.id); else if (s.t === 'exedit') vExEdit(); else if (s.t === 'settings') vSettings(); else if (s.t === '3d') v3D(s.eid, s.rid); else if (s.t === 'apt') vApartment(s.eid); else if (s.t === 'fp') vFoto(s.eid, s.rid); else if (s.t === 'goods') vGoods(s);
   tabsEl.innerHTML = [['est', 'Сметы', I.calc], ['ex', 'Примеры', I.pics], ['pr', 'Цены', I.tag]].map(([k, t, ic]) => `<button data-tab="${k}" class="${tab === k ? 'on' : ''}">${ic}${t}</button>`).join('');
-  tabsEl.style.display = s && (s.t === 'plan' || s.t === '3d') ? 'none' : '';
+  tabsEl.style.display = s && (s.t === 'plan' || s.t === '3d' || s.t === 'fp') ? 'none' : '';
   document.body.classList.toggle('planmode', !!(s && s.t === 'plan'));
-  document.body.classList.toggle('mode3d', !!(s && s.t === '3d'));
+  document.body.classList.toggle('mode3d', !!(s && s.t === '3d')); document.body.classList.toggle('fpmode', !!(s && s.t === 'fp'));
   document.body.classList.toggle('hashero', !!(s && (s.t === 'est' || s.t === 'room')));
   requestAnimationFrame(paintCanvases);
   if (s?.t === 'est') requestAnimationFrame(() => { const c = document.getElementById('aptThumb'), e = est(s.id); if (c && e) drawApartmentThumb(c, e.rooms, PXC()); });
@@ -117,7 +117,7 @@ function moreSheet(e) {
   sheet(`<h3>${esc(e.client || 'Проект без имени')}</h3>${FOLDERS.filter(([k]) => k !== (e.status || 'wait')).map(([k, t]) => `<button class="btn t" data-s="mv:${k}">Переместить в «${t}»</button>`).join('')}
   <button class="btn r" data-s="del">${I.del}Удалить проект</button><button class="btn t" data-s="x">Отмена</button>`, (k, close) => {
     close(); if (k.startsWith('mv:')) { e.status = k.slice(3); touchEst(e); render(); toast('Перенесено'); }
-    if (k === 'del') confirmS('Удалить проект?', 'Проект удалится без возможности отменить.', 'Да', () => { S.estimates = S.estimates.filter(x => x.id !== e.id); saveLocal(); if (top_()?.t === 'est') stack.pop(); render(); });
+    if (k === 'del') confirmS('Удалить проект?', 'Проект удалится без возможности отменить.', 'Да', () => { S.estimates = S.estimates.filter(x => x.id !== e.id); saveLocal(); fpForget(e.rooms); if (top_()?.t === 'est') stack.pop(); render(); });
   });
 }
 function vEstimate(id) {
@@ -184,7 +184,7 @@ function vRoom(eid, rid) {
   const ri = e.rooms.indexOf(r), nlr = (r.lights || []).length;
   mn.innerHTML = `<div class="hero"><span class="hov">${esc(e.client || 'Проект')} · помещение ${ri + 1} из ${e.rooms.length}</span><span class="hl">Стоимость помещения</span><span class="hsum">${sumS(Calc.roomTotal(r, PXC()))}</span><div class="hst">${hs ? `<span>${I.ruler}S ${num(R.area(r))} м²</span><span>P ${num(R.perimeter(r))} м</span>` : ''}${nlr ? `<span>${I.bulb}${nlr} шт</span>` : ''}</div></div>
   <div class="roompic tap" data-a="openPlan">${roomCanvas(r)}${hs ? `<span class="sp">S = ${num(R.area(r))} м² · P = ${num(R.perimeter(r))} м</span>` : ''}</div>
-  ${hs ? '<p class="sm" style="margin:0">Нажмите на чертёж, чтобы изменить стены, софиты, треки и подшторник.</p><button class="btn" data-a="open3d">Посмотреть в 3D</button>' : (r.manual || r.length ? `<p class="sm" style="margin:0">${r.shape.length || !(r.quantities && Object.keys(r.quantities).length) ? 'Комната ещё не начерчена. Нарисуйте стены и углы, затем впишите замеры.' : 'Эта комната посчитана в старой версии без чертежа. Цифры сохранены. Чтобы перейти на чертёж, нарисуйте комнату.'}</p><button class="btn p" data-a="openPlan">Нарисовать комнату</button>` : '')}
+  ${hs ? '<p class="sm" style="margin:0">Нажмите на чертёж, чтобы изменить стены, софиты, треки и подшторник.</p><button class="btn" data-a="open3d">Посмотреть в 3D</button><button class="btn" data-a="openFoto">' + I.camera + 'Потолок на фото клиента</button>' : (r.manual || r.length ? `<p class="sm" style="margin:0">${r.shape.length || !(r.quantities && Object.keys(r.quantities).length) ? 'Комната ещё не начерчена. Нарисуйте стены и углы, затем впишите замеры.' : 'Эта комната посчитана в старой версии без чертежа. Цифры сохранены. Чтобы перейти на чертёж, нарисуйте комнату.'}</p><button class="btn p" data-a="openPlan">Нарисовать комнату</button>` : '')}
   <label class="fld">Название помещения<input class="in" data-rf="name" value="${esc(r.name)}"></label>
   <label class="fld">Высота потолка, м<input class="in" id="roomH" inputmode="decimal" placeholder="2,70" value="${r.height ? numTxt(r.height) : ''}"><span class="sm" id="roomHh">По ней строится 3D. Пусто — 2,7 м. Можно в см: 270</span></label>
   <label class="fld">Полотно<span class="selwrap"><select data-sel="canvasId">${opt(cats('CANVAS'), r.canvasId)}</select></span></label>
@@ -323,7 +323,7 @@ function vSettings() {
 }
 // фото из IndexedDB (свои примеры, фото светильников) — внутри файла копии, base64
 const blobToData = b => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => no(r.error); r.readAsDataURL(b); });
-const photoIds = d => [...new Set([...(d.myExamples || []).flatMap(m => m.photos || []), ...Object.values((d.settings || {}).itemPhotos || {})])];
+const photoIds = d => [...new Set([...(d.myExamples || []).flatMap(m => m.photos || []), ...Object.values((d.settings || {}).itemPhotos || {}), ...(d.estimates || []).flatMap(e => (e.rooms || []).map(r => r.fp && r.fp.ph).filter(Boolean))])];
 async function doBackup() {
   toast('Готовлю файл…');
   const photos = {};
@@ -352,12 +352,12 @@ function restoreFrom(file) {
           await putPhotos(d, photoIds(d));
           const keep = new Set(photoIds(S)); old.filter(id => !keep.has(id)).forEach(id => PhotoDB.del(id));
         } else {
-          const have = new Set(S.estimates.map(e => e.id)); S.estimates = S.estimates.concat(ests.filter(e => !have.has(e.id)));
+          const have = new Set(S.estimates.map(e => e.id)), addE = ests.filter(e => !have.has(e.id)); S.estimates = S.estimates.concat(addE);
           const hs = new Set((S.shops || []).map(x => x.id)); S.shops = (S.shops || []).concat((d.shops || []).filter(x => !hs.has(x.id)));
           const hm = new Set((S.myExamples || []).map(x => x.id)), addEx = (d.myExamples || []).filter(x => !hm.has(x.id)); S.myExamples = (S.myExamples || []).concat(addEx);
           const st = S.settings, addPh = {}; Object.entries(ds.itemPhotos || {}).forEach(([i, p]) => { if (!(st.itemPhotos || {})[i]) addPh[i] = p; });
           st.itemPhotos = { ...(st.itemPhotos || {}), ...addPh }; st.itemModels = { ...(ds.itemModels || {}), ...(st.itemModels || {}) };
-          await putPhotos(d, [...addEx.flatMap(m => m.photos || []), ...Object.values(addPh)]);
+          await putPhotos(d, [...addEx.flatMap(m => m.photos || []), ...Object.values(addPh), ...photoIds({ estimates: addE })]);
         }
         PhotoDB.urls.clear(); saveLocal(); render(); toast('Загружено из файла');
       });
@@ -398,7 +398,7 @@ document.addEventListener('click', ev => {
   else if (a === 'settings') push({ t: 'settings' });
   else if (a === 'newEst') newProjectSheet();
   else if (a === 'status') sheet(`<h3>Папка проекта</h3>${FOLDERS.map(([k, tt]) => `<div class="ch ${(e.status || 'wait') === k ? 'on' : ''}" data-s="${k}"><span class="rad"></span>${tt}</div>`).join('')}`, (k, close) => { e.status = k; folder = k; touchEst(e); close(); render(); });
-  else if (a === 'delEst') confirmS('Удалить проект?', 'Проект удалится без возможности отменить.', 'Да', () => { S.estimates = S.estimates.filter(x => x.id !== e.id); saveLocal(); back(); });
+  else if (a === 'delEst') confirmS('Удалить проект?', 'Проект удалится без возможности отменить.', 'Да', () => { S.estimates = S.estimates.filter(x => x.id !== e.id); saveLocal(); fpForget(e.rooms); back(); });
   else if (a === 'addRoom') roomTypeSheet(e);
   else if (a === 'addPay') paySheet(e);
   else if (a === 'delDemo') { S.estimates = S.estimates.filter(x => x.id !== DEMO_ID); saveLocal(); back(); }
@@ -413,6 +413,7 @@ document.addEventListener('click', ev => {
   else if (a === 'pdfFirm') sharePdf(e, false);
   else if (a === 'pdfClient') sharePdf(e, true);
   else if (a.startsWith('apt')) aptAction(a);
+  else if (a === 'openFoto') { FP = null; push({ t: 'fp', eid: e.id, rid: r.id }); }
   else if (a === 'open3d') { V3.canvasId = null; push({ t: '3d', eid: e.id, rid: r.id }); }
   else if (a === 'v3in') { V3.inside = !V3.inside; render(); }
   else if (a === 'v3night') { V3.night = !V3.night; render(); }
@@ -420,7 +421,7 @@ document.addEventListener('click', ev => {
   else if (a === 'v3photo') photoRender();
   else if (a === 'v3canvas') sheet(`<h3>Полотно для просмотра</h3>${PXC().filter(p => p.category === 'CANVAS').map(p => `<div class="ch ${(V3.canvasId || r.canvasId) === p.id ? 'on' : ''}" data-s="${esc(p.id)}"><span class="rad"></span>${esc(shortName(p.name))}</div>`).join('')}<p class="sm">Меняется только картинка, расчёт комнаты остаётся прежним.</p>`, (k, close) => { V3.canvasId = k; close(); render(); });
   else if (a === 'copyRoom') { const c = JSON.parse(JSON.stringify(r)); c.id = uid(); c.name = r.name + ' (копия)'; e.rooms.push(c); touchEst(e); back(); }
-  else if (a === 'delRoom') confirmS('Удалить помещение?', '', 'Да', () => { e.rooms = e.rooms.filter(x => x.id !== r.id); touchEst(e); back(); });
+  else if (a === 'delRoom') confirmS('Удалить помещение?', '', 'Да', () => { e.rooms = e.rooms.filter(x => x.id !== r.id); touchEst(e); fpForget([r]); back(); });
   else if (a === 'resetPr') confirmS('Вернуть цены по умолчанию?', 'Все ваши изменения в прайсе будут заменены стандартными ценами. Проекты останутся.', 'Сбросить', () => { S.prices = DEFAULT_PRICES.map(x => ({ ...x })); touchConf(); render(); });
   else if (a === 'backup') doBackup();
   else if (a === 'enterCode') codeSheet();
