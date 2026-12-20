@@ -299,7 +299,7 @@ const FotoPot = (() => {
       const j = ((iy | 0) * W + (ix | 0)) * 4; return [dp[j], dp[j + 1], dp[j + 2]];
     };
     // 5. потолок
-    const spots = show.spots || show.chand ? scene.spots.filter(s => s.kind === 'chand' ? show.chand : show.spots) : [];
+    const spots = show.spots || show.chand ? scene.spots.filter(s => s.kind !== 'point' && (s.kind === 'chand' ? show.chand : show.spots)) : []; // «точка» — пометка мастера, не светильник
     const segs = []; // треки и линии: [ax, ay, bx, by, вид, полуширина]
     scene.tracks.forEach(t => {
       const on = t.kind === 'line' ? show.lines : show.tracks; if (!on) return;
