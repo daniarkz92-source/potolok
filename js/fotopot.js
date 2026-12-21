@@ -182,16 +182,33 @@ const FotoPot = (() => {
     return best;
   }
 
+  // 3.29: свет в линейном виде (как в жизни складывается свет), перевод из/в цвета фото
+  const LIN = new Float32Array(256); for (let i = 0; i < 256; i++) LIN[i] = Math.pow(i / 255, 2.2);
+  const SRGB = new Uint8ClampedArray(4097); for (let i = 0; i <= 4096; i++) SRGB[i] = Math.round(255 * Math.pow(i / 4096, 1 / 2.2));
+  const toS = v => SRGB[v <= 0 ? 0 : v >= 1 ? 4096 : (v * 4096 + 0.5) | 0];
+  const WARM = [1, 0.9, 0.76]; // тёплый свет вечером (≈3000 К)
+  /** Значение карты нейросети {w, h, a: Uint8Array} в доле кадра (u, v), 0..1; с расширением на клетку (люстра). */
+  function mapAt(m, u, v, grow) {
+    if (!m) return 0;
+    const x = clamp(u * m.w - 0.5, 0, m.w - 1), y = clamp(v * m.h - 0.5, 0, m.h - 1);
+    if (grow) { let mx = 0; const x0 = Math.round(x), y0 = Math.round(y); for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const xx = clamp(x0 + i, 0, m.w - 1), yy = clamp(y0 + j, 0, m.h - 1), q = m.a[yy * m.w + xx]; if (q > mx) mx = q; } return mx / 255; }
+    const x0 = Math.min(m.w - 2, x | 0), y0 = Math.min(m.h - 2, y | 0), fx = x - x0, fy = y - y0, i = y0 * m.w + x0;
+    if (m.w < 2 || m.h < 2) return m.a[0] / 255;
+    return ((m.a[i] * (1 - fx) + m.a[i + 1] * fx) * (1 - fy) + (m.a[i + m.w] * (1 - fx) + m.a[i + m.w + 1] * fx) * fy) / 255;
+  }
+
   /**
    * Новый потолок на фото. src — ImageData фото, g — solve(...), scene — из чертежа.
-   * o: { night, look: 'MATTE'|'SATIN'|'GLOSS', color: [r,g,b] 0..1, show: {spots, chand, tracks, lines, profile, niche} }.
-   * Возвращает { img: ImageData, chand: [...] } — люстры дорисовываются отдельно (overlay).
+   * o: { night, look: 'MATTE'|'SATIN'|'GLOSS', color: [r,g,b] 0..1, show: {spots, chand, tracks, lines, profile, niche},
+   *      maps: { win, fg } — карты нейросети (окно, люстра) {w, h, a: Uint8Array} в долях кадра, если есть }.
+   * Возвращает { img: ImageData, chand: [...], kept } — люстры дорисовываются отдельно (overlay);
+   * kept — на фото своя люстра, она сохранена (рисованную тогда не ставим).
    */
   function render(src, g, scene, o) {
     const W = src.width, H = src.height, sp = src.data, out = new ImageData(W, H), dp = out.data;
     const f = g.f * W / g.W, cxp = W / 2, cyp = H / 2; // фото могло быть уменьшено
     const G = { ...g, f, W, H };
-    const show = o.show || {}, night = !!o.night, look = o.look || 'MATTE', col = o.color || [0.97, 0.965, 0.955];
+    const show = o.show || {}, night = !!o.night, look = o.look || 'MATTE', col0 = o.color || [0.97, 0.965, 0.955], maps = o.maps || {};
     const poly = scene.poly, np = poly.length, Hroom = g.Hroom;
     const nv = g.nv, h = g.h, X2 = g.X2, ex = g.ex, ey = g.ey, S = g.S, w = g.w, nin = g.nin;
     // стены в координатах камеры
@@ -215,18 +232,27 @@ const FotoPot = (() => {
         let dmin = 1e9, ei = 0;
         for (let i = 0; i < np; i++) { const a = poly[i], b = poly[(i + 1) % np], d = segDist(px, py, a[0], a[1], b[0], b[1]); if (d < dmin) { dmin = d; ei = i; } }
         const ins = inside(poly, px, py), sd = ins ? dmin : -dmin;
+        if (!ins && dmin > 0.05) continue; // 3.29: у линии горизонта потолка пиксель огромный — не давать полупрозрачную полосу
         const mpp = h * Math.sqrt(rx * rx + ry * ry + 1) / (f * den * den); // метров в пикселе здесь
         const a = clamp(0.5 + sd / Math.max(mpp, 1e-5), 0, 1);
         if (a <= 0) continue;
         PX[k] = px; PY[k] = py; AL[k] = a; DE[k] = dmin; EI[k] = ei;
       }
     }
-    // 2. освещение дня: яркость старого потолка, сильно размытая (без пятен и швов бетона)
+    // 2. освещение дня: яркость старого потолка, сильно размытая (без пятен и швов бетона); оттенок света с фото
     const K = 8, w8 = Math.ceil(W / K), h8 = Math.ceil(H / K), SL = new Float32Array(w8 * h8), SM = new Float32Array(w8 * h8);
-    const wallLum = [];
+    // где нейросеть видит люстру/светильник (клетки 8×8) — для «своя люстра остаётся»
+    const FG8 = maps.fg ? new Uint8Array(w8 * h8) : null, SL2 = FG8 && new Float32Array(w8 * h8), SM2 = FG8 && new Float32Array(w8 * h8);
+    if (FG8) for (let j = 0; j < FG8.length; j++) FG8[j] = mapAt(maps.fg, ((j % w8) + 0.5) * K / W, (((j / w8) | 0) + 0.5) * K / H, true) > 0.25 ? 1 : 0;
+    const wallLum = []; let tr = 0, tg = 0, tb = 0, tn = 0;
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
       const k = y * W + x, j = (y / K | 0) * w8 + (x / K | 0), l = lum(sp[k * 4], sp[k * 4 + 1], sp[k * 4 + 2]);
-      if (AL[k] > 0.99) { SL[j] += l; SM[j] += 1; } else if (AL[k] === 0 && (x & 3) === 0 && (y & 3) === 0 && l < 0.92) wallLum.push(l);
+      if (AL[k] > 0.99) { SL[j] += l; SM[j] += 1; if (FG8 && !FG8[j]) { SL2[j] += l; SM2[j] += 1; } if ((x & 3) === 0 && (y & 3) === 0) { tr += sp[k * 4]; tg += sp[k * 4 + 1]; tb += sp[k * 4 + 2]; tn++; } }
+      else if (AL[k] === 0 && (x & 3) === 0 && (y & 3) === 0 && l < 0.92) wallLum.push(l);
+    }
+    if (FG8) { // потолок рядом с люстрой (без самой люстры) — с чем сравнивать пиксели
+      blurF(SL2, w8, h8, Math.max(2, w8 * 0.03)); blurF(SM2, w8, h8, Math.max(2, w8 * 0.03));
+      for (let j = 0; j < SL2.length; j++) SL2[j] = SM2[j] > 1e-3 ? SL2[j] / SM2[j] : -1;
     }
     blurF(SL, w8, h8, w8 * 0.07); blurF(SM, w8, h8, w8 * 0.07);
     let tot = 0, cnt = 0; for (let j = 0; j < SL.length; j++) if (SM[j] > 1e-3) { SL[j] /= SM[j]; tot += SL[j]; cnt++; }
@@ -234,12 +260,14 @@ const FotoPot = (() => {
     wallLum.sort((a, b) => a - b);
     const wallMed = wallLum.length ? wallLum[wallLum.length >> 1] : 0.55;
     const level = clamp(wallMed * 1.75, 0.84, 0.98); // белое полотно днём светлее стен (сверено с фото настоящих работ)
-    // 3. ночью: освещённость стен и пола (в 4 раза мельче — свет плавный)
+    // днём полотно берёт оттенок света комнаты (тёплый/холодный, как на фото), но мягко
+    const tl = tn ? (0.299 * tr + 0.587 * tg + 0.114 * tb) / tn : 0, tint = tl > 1 ? [tr / tn / tl, tg / tn / tl, tb / tn / tl].map(v => clamp(v, 0.93, 1.07)) : [1, 1, 1];
+    const col = night ? col0 : col0.map((c, i) => c * (0.6 + 0.4 * tint[i]));
+    // 3. вечером: освещённость стен и пола (в 4 раза мельче — свет плавный), цвет поверхностей с дневного фото
     const Ls = night ? lightsOf(G, scene, show) : [];
     const ledWalls = night && show.profile ? scene.walls.map(wl => wl.look === 'FLOATING' ? 1 : wl.look === 'SHADOW' ? 0.55 : 0) : scene.walls.map(() => 0);
     const power = Ls.reduce((s, l) => s + l[3], 0) + ledWalls.reduce((s, v, i) => s + v * 0.6 * Math.hypot(poly[(i + 1) % np][0] - poly[i][0], poly[(i + 1) % np][1] - poly[i][1]), 0);
-    const amb = night ? 0.03 + 0.035 * Math.min(3, power / Math.max(area, 4)) : 0;
-    let E4 = null; const K4 = 4, w4 = Math.ceil(W / K4), h4 = Math.ceil(H / K4);
+    const K4 = 4, w4 = Math.ceil(W / K4), h4 = Math.ceil(H / K4);
     const lightAt = (X, nrm, wall, z) => {
       let e = 0;
       for (const l of Ls) {
@@ -253,52 +281,124 @@ const FotoPot = (() => {
       if (wall >= 0 && ledWalls[wall]) e += ledWalls[wall] * 1.6 * Math.exp(-z / 0.38);
       return e;
     };
+    let E4 = null, R4 = null, WM = null, wmedN = 0.2; const AMB = 0.30, EK = 0.55;
     if (night) {
-      E4 = new Float32Array(w4 * h4);
+      E4 = new Float32Array(w4 * h4); R4 = new Float32Array(w4 * h4); WM = new Float32Array(w4 * h4);
+      const hid = new Int16Array(w4 * h4).fill(-2), BL = new Float32Array(w4 * h4);
       for (let y = 0; y < h4; y++) for (let x = 0; x < w4; x++) {
+        const j = y * w4 + x, k = Math.min(H - 1, y * K4 + 2) * W + Math.min(W - 1, x * K4 + 2);
+        BL[j] = 0.2126 * LIN[sp[k * 4]] + 0.7152 * LIN[sp[k * 4 + 1]] + 0.0722 * LIN[sp[k * 4 + 2]];
         const d = [((x + 0.5) * K4 - cxp) / f, ((y + 0.5) * K4 - cyp) / f, 1], hit = hitRoom(G, scene, wallsCam, d);
-        if (!hit) { E4[y * w4 + x] = 0; continue; }
+        if (!hit) { E4[j] = AMB; continue; }
         const X = mul(d, hit.t), z = h - dot(X, nv);
         const nrm = hit.wall < 0 ? nv : wallsCam[hit.wall].n;
-        E4[y * w4 + x] = lightAt(X, nrm, hit.wall, z);
+        E4[j] = AMB + EK * lightAt(X, nrm, hit.wall, z); hid[j] = hit.wall;
       }
+      // «цвет поверхности»: убираем крупные пятна дневного света (солнце, свет от окна), детали и цвет оставляем
+      const lb = blurF(BL.slice(), w4, h4, Math.max(W, H) * 0.02 / K4);
+      const med = new Map(); for (let j = 0; j < hid.length; j++) { if (AL[Math.min(H - 1, ((j / w4) | 0) * K4 + 2) * W + Math.min(W - 1, (j % w4) * K4 + 2)] > 0.5) continue; const id = hid[j]; if (!med.has(id)) med.set(id, []); med.get(id).push(BL[j]); }
+      med.forEach((a, id) => { a.sort((p, q) => p - q); med.set(id, a[a.length >> 1]); });
+      for (let j = 0; j < R4.length; j++) R4[j] = clamp((med.get(hid[j]) ?? lb[j]) / Math.max(lb[j], 1e-3), 0.35, 1.25);
+      // окна: яркие области на стенах (не на полу), которые нейросеть считает окном/небом — вечером тёмно-синие
+      const wl = []; for (let j = 0; j < hid.length; j++) if (hid[j] >= 0) wl.push(BL[j]);
+      wl.sort((p, q) => p - q); const wmed = Math.max(wl.length ? wl[wl.length >> 1] : 0.2, 1e-3);
+      const br = new Uint8Array(w4 * h4); for (let j = 0; j < br.length; j++) br[j] = hid[j] >= 0 && BL[j] / wmed > 1.25 ? 1 : 0;
+      const lab = new Int32Array(w4 * h4), stack = []; let nl = 0;
+      for (let j = 0; j < br.length; j++) {
+        if (!br[j] || lab[j]) continue;
+        nl++; lab[j] = nl; stack.push(j); const comp = [];
+        while (stack.length) {
+          const q = stack.pop(); comp.push(q); const qx = q % w4, qy = (q / w4) | 0;
+          for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const xx = qx + dx, yy = qy + dy; if (xx < 0 || yy < 0 || xx >= w4 || yy >= h4) continue; const r = yy * w4 + xx; if (br[r] && !lab[r]) { lab[r] = nl; stack.push(r); } }
+        }
+        if (comp.length < 0.0015 * w4 * h4) continue;
+        let isWin;
+        if (maps.win) { let c = 0; for (const q of comp) if (mapAt(maps.win, ((q % w4) + 0.5) / w4, (((q / w4) | 0) + 0.5) / h4, true) > 0.4) c++; isWin = c > 0.3 * comp.length; }
+        else { let s = 0; for (const q of comp) s += BL[q] / wmed; isWin = s / comp.length > 1.8 && comp.length > 0.004 * w4 * h4; } // без карты — только очень яркое и крупное
+        if (isWin) for (const q of comp) WM[q] = 1;
+      }
+      // края окна мягче: расширение на клетку и размытие
+      const wm2 = WM.slice(); for (let y = 0; y < h4; y++) for (let x = 0; x < w4; x++) if (WM[y * w4 + x]) for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const xx = x + dx, yy = y + dy; if (xx >= 0 && yy >= 0 && xx < w4 && yy < h4) wm2[yy * w4 + xx] = 1; }
+      WM = blurF(wm2, w4, h4, 0.6);
+      wmedN = wmed;
     }
-    const tone = b => 1.1 * (1 - Math.exp(-1.2 * b));
-    // 4. стены и пол (ночью темнеют, окна — тёмное небо)
+    // 4. стены и пол: днём как на фото, вечером — цвет поверхности × свет светильников (без черноты), окна — сумерки
     for (let k = 0, y = 0; y < H; y++) for (let x = 0; x < W; x++, k++) {
       const i4 = k * 4; let r = sp[i4], gg = sp[i4 + 1], b = sp[i4 + 2];
       if (night && AL[k] < 1) {
-        const e = bilin(E4, w4, h4, (x + 0.5) / K4 - 0.5, (y + 0.5) / K4 - 0.5), m = tone(amb + e);
-        // окна (самое яркое на дневном фото) ночью тёмные: стекло почти чёрное с синевой
-        const win = sstep(0.74, 0.95, lum(r, gg, b)) * 0.85;
-        r = r * m * 1.04; gg = gg * m * 0.97; b = b * m * 0.86; // тёплый свет 3000–4000 K
-        r = r * (1 - win) + (6 + r * 0.25) * win; gg = gg * (1 - win) + (10 + gg * 0.25) * win; b = b * (1 - win) + (24 + b * 0.3) * win;
+        const bx = (x + 0.5) / K4 - 0.5, by = (y + 0.5) / K4 - 0.5, e = bilin(E4, w4, h4, bx, by), rt = bilin(R4, w4, h4, bx, by);
+        const lr = LIN[r], lg = LIN[gg], lbb = LIN[b];
+        let or = Math.min(0.9, lr * rt * 1.05) * e * WARM[0], og = Math.min(0.9, lg * rt * 1.05) * e * WARM[1], ob = Math.min(0.9, lbb * rt * 1.05) * e * WARM[2];
+        const wm = bilin(WM, w4, h4, bx, by);
+        if (wm > 0.01) {
+          const ll = 0.2126 * lr + 0.7152 * lg + 0.0722 * lbb, ws = wm * sstep(1.1, 1.6, ll / wmedN);
+          or = or * (1 - ws) + (lr * 0.05 + 0.004) * ws; og = og * (1 - ws) + (lg * 0.07 + 0.008) * ws; ob = ob * (1 - ws) + (lbb * 0.14 + 0.03) * ws;
+        }
+        r = toS(or / (1 + 0.25 * or) * 1.2); gg = toS(og / (1 + 0.25 * og) * 1.2); b = toS(ob / (1 + 0.25 * ob) * 1.2);
       }
       dp[i4] = r; dp[i4 + 1] = gg; dp[i4 + 2] = b; dp[i4 + 3] = 255;
     }
-    // отражение для глянца/сатина: стены и пол, как на фото (ночью — уже затемнённые)
+    // 5. отражение для глянца/сатина: стены и пол, как на фото (вечером — уже со светом). Что не видно на фото —
+    // «дорисовывается» размытием от видимого, переход мягкий, у края кадра отражение слабее.
     const refl = look !== 'MATTE';
-    let RB = null, wr = 0, hr = 0; const KR = 4;
-    if (refl && look === 'SATIN') { // сатин — размытое отражение
-      wr = Math.ceil(W / KR); hr = Math.ceil(H / KR); RB = [new Float32Array(wr * hr), new Float32Array(wr * hr), new Float32Array(wr * hr)];
-      for (let y = 0; y < hr; y++) for (let x = 0; x < wr; x++) { const k = (Math.min(H - 1, y * KR) * W + Math.min(W - 1, x * KR)) * 4; RB[0][y * wr + x] = dp[k]; RB[1][y * wr + x] = dp[k + 1]; RB[2][y * wr + x] = dp[k + 2]; }
-      RB.forEach(a => blurF(a, wr, hr, wr * 0.012));
-    }
-    const fallback = [wallMed * 255 * (night ? 0.15 : 1), wallMed * 255 * (night ? 0.14 : 1), wallMed * 255 * (night ? 0.12 : 1)];
-    const reflAt = (rx, ry) => {
+    const KR = 4, wr = Math.ceil(W / KR), hr = Math.ceil(H / KR);
+    const reflXY = (rx, ry) => {
       // точка на потолке → отражённый луч вниз → стена/пол → где это на фото
       const d = [rx, ry, 1], t = h / dot(d, nv), Q = mul(d, t), rd = sub(d, mul(nv, 2 * dot(d, nv)));
       let best = null; const dn = dot(rd, nv);
       if (dn < 0) best = (-Hroom) / dn;
       for (const wc of wallsCam) { const den = dot(rd, wc.n); if (den >= -1e-9) continue; const tt = dot(sub(wc.p, Q), wc.n) / den; if (tt > 0 && (best == null || tt < best)) { const Y = sub([Q[0] + rd[0] * tt, Q[1] + rd[1] * tt, Q[2] + rd[2] * tt], wc.p), s = dot(Y, wc.u); if (s > -0.05 && s < wc.len + 0.05) best = tt; } }
-      if (best == null) return fallback;
-      const Y = [Q[0] + rd[0] * best, Q[1] + rd[1] * best, Q[2] + rd[2] * best]; if (Y[2] <= 0.05) return fallback;
+      if (best == null) return null;
+      const Y = [Q[0] + rd[0] * best, Q[1] + rd[1] * best, Q[2] + rd[2] * best]; if (Y[2] <= 0.05) return null;
       const ix = f * Y[0] / Y[2] + cxp, iy = f * Y[1] / Y[2] + cyp;
-      if (ix < 0 || iy < 0 || ix >= W - 1 || iy >= H - 1) return fallback;
-      if (RB) return [bilin(RB[0], wr, hr, ix / KR, iy / KR), bilin(RB[1], wr, hr, ix / KR, iy / KR), bilin(RB[2], wr, hr, ix / KR, iy / KR)];
-      const j = ((iy | 0) * W + (ix | 0)) * 4; return [dp[j], dp[j + 1], dp[j + 2]];
+      if (ix < 0 || iy < 0 || ix >= W - 1 || iy >= H - 1) return null;
+      if (AL[(iy | 0) * W + (ix | 0)] > 0.5) return null; // попали в сам потолок — не годится
+      return [ix, iy];
     };
-    // 5. потолок
+    let RF = null, OKF = null;
+    if (refl) {
+      const R = [new Float32Array(wr * hr), new Float32Array(wr * hr), new Float32Array(wr * hr)], OK = new Float32Array(wr * hr);
+      let mr = 0, mg = 0, mb = 0, mn = 0;
+      for (let y = 0; y < hr; y++) for (let x = 0; x < wr; x++) {
+        const j = y * wr + x, k = Math.min(H - 1, y * KR + 2) * W + Math.min(W - 1, x * KR + 2);
+        if (AL[k] <= 0) { mr += dp[k * 4]; mg += dp[k * 4 + 1]; mb += dp[k * 4 + 2]; mn++; continue; }
+        const p = reflXY((x * KR + 2.5 - cxp) / f, (y * KR + 2.5 - cyp) / f); if (!p) continue;
+        const q = ((p[1] | 0) * W + (p[0] | 0)) * 4; R[0][j] = dp[q]; R[1][j] = dp[q + 1]; R[2][j] = dp[q + 2]; OK[j] = 1;
+      }
+      const mc = mn ? [mr / mn * 0.8, mg / mn * 0.8, mb / mn * 0.8] : [140, 140, 140];
+      // мягкая граница видимой части отражения
+      const er = OK.slice(); for (let y = 0; y < hr; y++) for (let x = 0; x < wr; x++) { if (OK[y * wr + x]) continue; for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) { const xx = x + dx, yy = y + dy; if (xx >= 0 && yy >= 0 && xx < wr && yy < hr) er[yy * wr + xx] = 0; } }
+      OKF = blurF(er, wr, hr, Math.max(W, H) * 0.027 / KR);
+      // нормированная свёртка: невидимое = размытое видимое
+      const den = blurF(OK.slice(), wr, hr, Math.max(W, H) * 0.055 / KR);
+      const fill = R.map(a => { const n = a.map((v, j) => v * OK[j]); return blurF(n, wr, hr, Math.max(W, H) * 0.055 / KR); });
+      RF = R.map((a, c) => {
+        const o2 = new Float32Array(wr * hr);
+        for (let j = 0; j < o2.length; j++) { const fl = den[j] > 0.02 ? fill[c][j] / den[j] : mc[c]; o2[j] = OK[j] ? a[j] * OKF[j] + fl * (1 - OKF[j]) : fl; }
+        return look === 'SATIN' ? blurF(o2, wr, hr, Math.max(W, H) * 0.009 / KR) : o2;
+      });
+    }
+    // 6. своя люстра/светильник на фото остаётся (нейросеть: «люстра/лампа» и не похоже на гладкий потолок)
+    let KEEP = null, kept = 0;
+    if (FG8) {
+      const raw = new Uint8Array(N);
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+        const k = y * W + x; if (AL[k] <= 0 || !FG8[(y / K | 0) * w8 + (x / K | 0)]) continue;
+        let s0 = bilin(SL2, w8, h8, (x + 0.5) / K - 0.5, (y + 0.5) / K - 0.5); if (s0 <= 0) s0 = bilin(SL, w8, h8, (x + 0.5) / K - 0.5, (y + 0.5) / K - 0.5);
+        const l = lum(sp[k * 4], sp[k * 4 + 1], sp[k * 4 + 2]);
+        if (Math.abs(l / Math.max(s0, 1e-3) - 1) > 0.15) { raw[k] = 1; kept++; }
+      }
+      if (kept < N * 0.0004) kept = 0;
+      else { // убрать одиночные точки (шум бетона), край на пиксель шире и мягкий
+        KEEP = new Float32Array(N);
+        for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+          const k = y * W + x; let n = 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) n += raw[k + dy * W + dx];
+          if (n >= 4) for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) KEEP[k + dy * W + dx] = 1;
+        }
+        blurF(KEEP, W, H, 1);
+      }
+    }
+    // 7. потолок
     const spots = show.spots || show.chand ? scene.spots.filter(s => s.kind !== 'point' && (s.kind === 'chand' ? show.chand : show.spots)) : []; // «точка» — пометка мастера, не светильник
     const segs = []; // треки и линии: [ax, ay, bx, by, вид, полуширина]
     scene.tracks.forEach(t => {
@@ -314,18 +414,22 @@ const FotoPot = (() => {
       });
       (scene.rails || []).forEach(pts => { for (let i = 0; i + 1 < pts.length; i++) niches.push([pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1], 0.075]); });
     }
-    const ceilAmb = night ? Math.min(0.5, amb * 2.2 + 0.02) : 0;
+    // вечером полотно освещено отражённым светом комнаты (не чёрное): чем больше светильников, тем светлее
+    const ceilAmb = night ? 0.30 + 0.05 * Math.min(2, power / Math.max(area, 4)) : 0;
+    const colL = col.map(c => Math.pow(c, 2.2)), F0 = look === 'GLOSS' ? 0.22 : 0.08;
+    const bulbs = night ? spots.filter(s => s.kind !== 'chand' && s.kind !== 'vent') : [];
     for (let k = 0, y = 0; y < H; y++) for (let x = 0; x < W; x++, k++) {
       const a = AL[k]; if (a <= 0) continue;
       const px = PX[k], py = PY[k], de = DE[k], wl = scene.walls[EI[k]] || {};
       let il = night ? ceilAmb : clamp(level * Math.pow(bilin(SL, w8, h8, (x + 0.5) / K - 0.5, (y + 0.5) / K - 0.5) / mean, 0.6), 0.4, 1.04); // перепад света как на старом потолке, но мягче
-      il *= 1 - (night ? 0.25 : 0.09) * Math.exp(-de / 0.22); // у стен чуть темнее
+      il *= 1 - (night ? 0.12 : 0.09) * Math.exp(-de / 0.22); // у стен чуть темнее
+      if (night) for (const s of bulbs) { const dx = px - s.x, dy = py - s.y; il += 0.05 * Math.exp(-(dx * dx + dy * dy) / 0.8); } // свет от пола под софитами
       let cr = col[0], cg = col[1], cb = col[2], glow = 0, emit = 0, plain = true;
       // профиль у стены
       if (show.profile) {
         const lk = wl.look;
         if (lk === 'SHADOW' || lk === 'FLOATING') {
-          if (de < 0.012) { const v = night ? (lk === 'FLOATING' ? 1 : 0.55) : (lk === 'FLOATING' ? 0.82 : 0.16); plain = false, cr = cg = cb = v; il = 1; if (night) emit = lk === 'FLOATING' ? 1 : 0.6; }
+          if (de < 0.012) { const v = night ? (lk === 'FLOATING' ? 1 : 0.55) : (lk === 'FLOATING' ? 0.82 : 0.16); plain = false, cr = cg = cb = v; il = night ? 0.5 : 1; if (night) emit = lk === 'FLOATING' ? 1 : 0.6; }
           else if (night) glow += (lk === 'FLOATING' ? 0.55 : 0.25) * Math.exp(-(de - 0.012) / 0.05);
           else if (de < 0.03) il *= 0.9 + 0.1 * sstep(0.012, 0.03, de);
         } else if (lk === 'STANDARD' || lk === 'BAGUETTE_INSERT') {
@@ -333,18 +437,18 @@ const FotoPot = (() => {
         }
       }
       // ниша для штор
-      for (const s of niches) { const d = segDist(px, py, s[0], s[1], s[2], s[3]); if (d < s[4] && (s[4] < 0.1 || de < s[4] + 0.005)) { plain = false, cr = cg = cb = 0.97; il *= night ? 0.35 : 0.42 + 0.25 * (d / s[4]); break; } }
+      for (const s of niches) { const d = segDist(px, py, s[0], s[1], s[2], s[3]); if (d < s[4] && (s[4] < 0.1 || de < s[4] + 0.005)) { plain = false, cr = cg = cb = 0.97; il *= night ? 0.45 : 0.42 + 0.25 * (d / s[4]); break; } }
       // треки и световые линии
       for (const s of segs) {
         const d = segDist(px, py, s[0], s[1], s[2], s[3]);
         if (s[4] === 'line') {
-          if (d < s[5]) { const v = night ? 1 : 0.985; plain = false, cr = cg = cb = v; il = 1; emit = night ? 1 : 0; }
+          if (d < s[5]) { const v = night ? 1 : 0.985; plain = false, cr = cg = cb = v; il = night ? 0.5 : 1; emit = night ? 1 : 0; }
           else if (night) glow += 0.35 * Math.exp(-(d - s[5]) / 0.06);
-        } else if (d < s[5]) { plain = false, cr = cg = cb = 0.09; il = 1; }
+        } else if (d < s[5]) { plain = false, cr = cg = cb = 0.09; il = night ? 0.5 : 1; }
       }
       for (const m of lamps) {
         const dx = px - m.x, dy = py - m.y; if (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5) continue;
-        if (m.kind === 'linear') { const along = dx * m.dx + dy * m.dy, across = -dx * m.dy + dy * m.dx; if (Math.abs(along) < 0.15 && Math.abs(across) < 0.012) { const v = night ? 1 : 0.88; plain = false, cr = cg = cb = v; il = 1; emit = night ? 1 : 0; } else if (night) glow += 0.12 * Math.exp(-Math.hypot(Math.max(0, Math.abs(along) - 0.15), across) / 0.05); }
+        if (m.kind === 'linear') { const along = dx * m.dx + dy * m.dy, across = -dx * m.dy + dy * m.dx; if (Math.abs(along) < 0.15 && Math.abs(across) < 0.012) { const v = night ? 1 : 0.88; plain = false, cr = cg = cb = v; il = night ? 0.5 : 1; emit = night ? 1 : 0; } else if (night) glow += 0.12 * Math.exp(-Math.hypot(Math.max(0, Math.abs(along) - 0.15), across) / 0.05); }
         else if (night) glow += 0.05 * Math.exp(-(dx * dx + dy * dy) / 0.02);
       }
       // софиты, люстра, вытяжка
@@ -357,35 +461,45 @@ const FotoPot = (() => {
           const d = s.kind === 'square' ? Math.max(Math.abs(dx - ox), Math.abs(dy - oy)) : Math.hypot(dx - ox, dy - oy);
           const R = s.kind === 'chand' ? 0.07 : s.kind === 'vent' ? 0.1 : s.kind === 'bh10' ? 0.035 : 0.045, Ri = R * 0.72;
           if (d < R) {
-            il = 1;
-            if (s.kind === 'vent') { const v = d < Ri ? ((Math.round((dx - ox) / 0.012) & 1) ? 0.3 : 0.45) : 0.9; plain = false, cr = cg = cb = night ? v * 0.25 : v; }
-            else if (s.kind === 'chand') { plain = false, cr = cg = cb = night ? 0.6 : 0.95; }
+            il = night ? 0.5 : 1;
+            if (s.kind === 'vent') { const v = d < Ri ? ((Math.round((dx - ox) / 0.012) & 1) ? 0.3 : 0.45) : 0.9; plain = false, cr = cg = cb = v; }
+            else if (s.kind === 'chand') { plain = false, cr = cg = cb = night ? 0.9 : 0.95; }
             else if (d < Ri) { if (night) { plain = false; cr = 1; cg = 0.97; cb = 0.9; emit = 1; } else { const v = 0.42 + 0.3 * (1 - d / Ri); plain = false, cr = cg = cb = v; } }
-            else { plain = false, cr = cg = cb = night ? 0.95 : 0.985; if (night) emit = 0.7; }
+            else { plain = false, cr = cg = cb = night ? 0.95 : 0.985; if (night) emit = 0.35; }
           } else if (night && s.kind !== 'vent') glow += (s.kind === 'chand' ? 0 : s.kind === 'double' ? 0.3 : 0.22) * Math.exp(-(((d - R) / 0.09) ** 2));
         }
       }
-      let r = cr * il * 255, gg = cg * il * 255, b = cb * il * 255;
+      let r, gg, b;
       if (night) {
-        if (emit) { r = r * (1 - emit) + 255 * emit; gg = gg * (1 - emit) + 247 * emit; b = b * (1 - emit) + 228 * emit; }
-        else { const gl = Math.min(1.3, glow); r += col[0] * 255 * gl; gg += col[1] * 245 * gl; b += col[2] * 215 * gl; r *= 1.03; b *= 0.9; }
-      }
+        // линейный свет: полотно × (отражённый свет + ореолы) тёплое, светильники светятся, затем мягкое сжатие яркости
+        const e = il + Math.min(1.3, glow) * 0.8, cl = plain ? colL : [Math.pow(cr, 2.2), Math.pow(cg, 2.2), Math.pow(cb, 2.2)];
+        let lr = cl[0] * e * WARM[0], lg = cl[1] * e * WARM[1], lb = cl[2] * e * WARM[2];
+        if (emit) { lr = lr * (1 - emit) + 2.2 * emit; lg = lg * (1 - emit) + 2.05 * emit; lb = lb * (1 - emit) + 1.75 * emit; }
+        r = toS(lr / (1 + 0.25 * lr) * 1.2); gg = toS(lg / (1 + 0.25 * lg) * 1.2); b = toS(lb / (1 + 0.25 * lb) * 1.2);
+      } else { r = cr * il * 255; gg = cg * il * 255; b = cb * il * 255; }
       if (refl && plain && !emit) {
-        const rx = (x + 0.5 - cxp) / f, ry = (y + 0.5 - cyp) / f, rc = reflAt(rx, ry);
-        const dark = (col[0] + col[1] + col[2]) / 3, fr = look === 'GLOSS' ? 0.38 + 0.25 * (1 - dark) : 0.16;
-        r = r * (1 - fr) + rc[0] * fr * (look === 'GLOSS' ? 1 : 1.05); gg = gg * (1 - fr) + rc[1] * fr; b = b * (1 - fr) + rc[2] * fr;
+        const rx = (x + 0.5 - cxp) / f, ry = (y + 0.5 - cyp) / f, qx = (x + 0.5) / KR - 0.5, qy = (y + 0.5) / KR - 0.5, okf = bilin(OKF, wr, hr, qx, qy);
+        let c0 = bilin(RF[0], wr, hr, qx, qy), c1 = bilin(RF[1], wr, hr, qx, qy), c2 = bilin(RF[2], wr, hr, qx, qy);
+        if (look === 'GLOSS' && okf > 0.02) { const p = reflXY(rx, ry); if (p) { const q = ((p[1] | 0) * W + (p[0] | 0)) * 4; c0 = dp[q] * okf + c0 * (1 - okf); c1 = dp[q + 1] * okf + c1 * (1 - okf); c2 = dp[q + 2] * okf + c2 * (1 - okf); } }
+        const cosv = (rx * nv[0] + ry * nv[1] + nv[2]) / Math.sqrt(rx * rx + ry * ry + 1), fr = (F0 + (1 - F0) * Math.pow(1 - clamp(cosv, 0, 1), 5)) * (0.3 + 0.7 * okf);
+        r = r * (1 - 0.9 * fr) + c0 * fr; gg = gg * (1 - 0.9 * fr) + c1 * fr; b = b * (1 - 0.9 * fr) + c2 * fr;
+      }
+      if (KEEP && KEEP[k] > 0.01) { // своя люстра с фото (вечером — в тёплом полумраке)
+        const kk = KEEP[k], i4 = k * 4;
+        const pr = night ? toS(LIN[sp[i4]] * 0.45 * WARM[0] * 1.2) : sp[i4], pg = night ? toS(LIN[sp[i4 + 1]] * 0.45 * WARM[1] * 1.2) : sp[i4 + 1], pb = night ? toS(LIN[sp[i4 + 2]] * 0.45 * WARM[2] * 1.2) : sp[i4 + 2];
+        r = r * (1 - kk) + pr * kk; gg = gg * (1 - kk) + pg * kk; b = b * (1 - kk) + pb * kk;
       }
       const i4 = k * 4;
       dp[i4] = dp[i4] * (1 - a) + clamp(r, 0, 255) * a; dp[i4 + 1] = dp[i4 + 1] * (1 - a) + clamp(gg, 0, 255) * a; dp[i4 + 2] = dp[i4 + 2] * (1 - a) + clamp(b, 0, 255) * a;
     }
-    // люстры — дорисовываются поверх (подвес висит под потолком)
+    // люстры — дорисовываются поверх (подвес висит под потолком); если на фото своя люстра — она и остаётся
     const chand = [];
-    if (show.chand) scene.spots.forEach(s => {
+    if (show.chand && !kept) scene.spots.forEach(s => {
       if (s.kind !== 'chand') return;
       const top = project(G, toCam(G, s.x, s.y, 0)), c = toCam(G, s.x, s.y, 0.55), mid = project(G, c);
       if (!top || !mid) return; chand.push({ top, mid, r: f * 0.2 / c[2] });
     });
-    return { img: out, chand };
+    return { img: out, chand, kept: kept > 0 };
   }
 
   /** Люстра поверх картинки (ctx — 2D-холст того же размера). */

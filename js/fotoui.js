@@ -1,6 +1,8 @@
 'use strict';
 // ---------- 3.24 «Потолок на фото клиента»: экраны (расчёт и рисование — js/fotopot.js) ----------
-// В комнате хранится r.fp = { ph: фото в PhotoDB, W, H, pts: 4 точки в долях кадра, corner, cornerSet, f35, exif }.
+// В комнате хранится r.fp = { ph: фото в PhotoDB, W, H, pts: 4 точки в долях кадра, corner, cornerSet, f35, exif, auto }.
+// 3.29: потолок на фото находится сам (js/fotoauto.js) — точки ставятся автоматически, мастер их только поправляет;
+// auto = { win, fg } — карты нейросети (окно, люстра) для рисования: окна вечером, своя люстра остаётся.
 // Точки: 1 — на линии потолка у левой стены, 2 — угол потолка, 3 — на линии потолка у правой стены, 4 — угол пола под ним.
 // В Android то же самое — ui/CeilPhotoScreen.kt (менять в обоих местах).
 let FP = null;
@@ -74,7 +76,7 @@ async function fpLoad(r) {
 }
 async function fpPick(file) {
   const [e, r] = fpRoom(); if (!r || !FP) return;
-  FP.busy = true; render();
+  FP.busy = true; FP.msg = 'Открываю фото…'; render();
   try {
     let f35 = null; try { f35 = FotoPot.exifF35(await file.slice(0, 262144).arrayBuffer()); } catch (_) { }
     const blob = await shrinkPhoto(file), bmp = await createImageBitmap(blob);
@@ -83,14 +85,31 @@ async function fpPick(file) {
     r.fp = { ph: id, W: bmp.width, H: bmp.height, pts: FP_DEF.map(p => p.slice()), corner: 0, cornerSet: false, f35: f35 || FotoPot.DEF_F35, exif: !!f35 };
     touchEst(e);
     if (old && !fpUsed(old)) PhotoDB.del(old);
-    Object.assign(FP, { img: bmp, step: 'mark', picking: false, cache: new Map(), src: null });
+    Object.assign(FP, { img: bmp, step: 'mark', picking: false, cache: new Map(), src: null, maps: null });
+    // 3.29: потолок ищется сам; не нашёлся — мастер ставит 4 точки, как раньше
+    let a = null;
+    try { a = await FotoAuto.detect(bmp, fpScene(r), { f35, onStep: t => fpMsg(t) }); } catch (err) { console.warn(err); }
+    if (a && a.maps) r.fp.auto = a.maps;
+    if (a && a.ok) { Object.assign(r.fp, { pts: a.pts, corner: a.corner, cornerSet: true, f35: a.f35 }); FP.step = 'view'; }
+    else toast('Потолок не нашёлся сам — поставьте 4 точки');
+    touchEst(e);
   } catch (err) { console.warn(err); toast('Не получилось открыть фото'); }
   FP.busy = false; if (top_()?.t === 'fp') { render(); scrollTo(0, 0); }
 }
 
+/** Текст «что сейчас делается», пока ищется потолок (без перерисовки экрана). */
+function fpMsg(t) { if (FP) FP.msg = t; const el = document.getElementById('fpMsg'); if (el) el.textContent = t; }
+/** Карты нейросети для рисования (распакованы один раз). */
+function fpMaps(fp) {
+  if (!fp.auto) return null;
+  if (!FP.maps || FP.maps.src !== fp.auto) FP.maps = { src: fp.auto, win: FotoAuto.unpack(fp.auto.win), fg: FotoAuto.unpack(fp.auto.fg) };
+  return FP.maps;
+}
+
 // ---------- экран ----------
-const FP_SVG = `<svg class="fpsvg" viewBox="0 0 160 120" aria-hidden="true"><path d="M8 18 L80 34 L152 18" fill="none" stroke="#3b82f6" stroke-width="3"/><path d="M80 34 L152 18" fill="none" stroke="#f59e0b" stroke-width="3"/><path d="M80 34 L80 112" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="5 4"/><path d="M8 116 L80 112 L152 116" fill="none" stroke="currentColor" stroke-width="1.5" opacity=".5"/>
-<g font-size="11" font-weight="800" text-anchor="middle"><circle cx="26" cy="22" r="8" fill="#3b82f6"/><text x="26" y="26" fill="#fff">1</text><circle cx="80" cy="34" r="8" fill="#1e3f66"/><text x="80" y="38" fill="#fff">2</text><circle cx="134" cy="22" r="8" fill="#f59e0b"/><text x="134" y="26" fill="#fff">3</text><circle cx="80" cy="110" r="8" fill="#1e3f66"/><text x="80" y="114" fill="#fff">4</text></g></svg>`;
+const FP_SVG = `<svg class="fpsvg" viewBox="0 0 160 120" aria-hidden="true"><path d="M2 2 H158 L112 34 H48 Z" fill="#3b82f6" fill-opacity=".16" stroke="#3b82f6" stroke-width="2.5" stroke-linejoin="round"/>
+<path d="M48 34 V84 H112 V34 M48 84 L2 118 M112 84 L158 118" fill="none" stroke="currentColor" stroke-width="1.6" opacity=".7"/><rect x="66" y="46" width="28" height="26" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.3" opacity=".55"/>
+<g fill="#f59e0b"><circle cx="52" cy="12" r="2.6"/><circle cx="80" cy="12" r="2.6"/><circle cx="108" cy="12" r="2.6"/><circle cx="62" cy="25" r="2.2"/><circle cx="80" cy="25" r="2.2"/><circle cx="98" cy="25" r="2.2"/></g></svg>`;
 
 function vFoto(eid, rid) {
   const e = est(eid), r = e && e.rooms.find(x => x.id === rid); if (!r || !R.hasShape(r)) return back();
@@ -98,9 +117,9 @@ function vFoto(eid, rid) {
   hd.innerHTML = HB('Потолок на фото');
   if (r.fp && !FP.img && !FP.loading) fpLoad(r);
   if (!r.fp || FP.picking || FP.busy) {
-    mn.innerHTML = `<div class="card col fpintro">${FP_SVG}<b>Сфотографируйте угол комнаты</b>
-    <span class="sm">В кадре — угол потолка, обе стены возле него и угол пола под ним. Телефон держите ровно, на уровне груди, обычной камерой 1× (не широкой 0,5×).</span></div>
-    ${FP.busy ? '<p class="sm" style="text-align:center">Открываю фото…</p>' : `<label class="btn p" style="cursor:pointer">${I.camera}Сфотографировать<input type="file" accept="image/*" capture="environment" id="fpFile" hidden></label>
+    mn.innerHTML = `<div class="card col fpintro">${FP_SVG}<b>Сфотографируйте комнату</b>
+    <span class="sm">Встаньте в дверях или в углу, включите широкую камеру 0,5× и чуть поднимите телефон: в кадре весь потолок и стены под ним. Потолок найдётся на фото сам — точки ставить не нужно.</span></div>
+    ${FP.busy ? `<div class="card col fpintro"><span class="spin"></span><b id="fpMsg">${esc(FP.msg || 'Открываю фото…')}</b><span class="sm">Всё считается в телефоне, без интернета. Первый раз — до 20 секунд.</span></div>` : `<label class="btn p" style="cursor:pointer">${I.camera}Сфотографировать<input type="file" accept="image/*" capture="environment" id="fpFile" hidden></label>
     <label class="btn o" style="cursor:pointer">${I.pics}Выбрать из галереи<input type="file" accept="image/*" id="fpFile2" hidden></label>
     ${r.fp ? '<button class="btn t" data-fp="cancelPick">Отмена</button>' : ''}`}
     <p class="sm">Потолок рисуется по чертежу этой комнаты в настоящих размерах: софиты, люстра, треки, профиль — где они стоят на чертеже. Фото остаётся как есть.</p>`;
@@ -109,7 +128,7 @@ function vFoto(eid, rid) {
   if (!FP.img) { mn.innerHTML = '<p class="sm" style="text-align:center">Открываю фото…</p>'; return; }
   const fp = r.fp;
   if (FP.step === 'mark') {
-    mn.innerHTML = `<div class="fpgrid"><div class="fpl"><div class="fpwrap"><canvas id="fpMark" class="fpc"></canvas></div></div><div class="fpr"><div class="fpleg sm fptop"><span><b class="c1">1</b><b class="c3">3</b>на линию, где потолок встречается со стенами</span><span><b>2</b>в угол потолка</span><span><b>4</b>в угол пола прямо под точкой 2</span><span><i></i>зелёный пунктир — где получился потолок</span></div>
+    mn.innerHTML = `<div class="fpgrid"><div class="fpl"><div class="fpwrap"><canvas id="fpMark" class="fpc"></canvas></div></div><div class="fpr">${fp.auto && fp.cornerSet ? '<div class="card col fpauto fptop"><b>Потолок нашёлся сам</b><span class="sm">Если зелёная линия легла неточно — передвиньте точки пальцем.</span></div>' : ''}<div class="fpleg sm fptop"><span><b class="c1">1</b><b class="c3">3</b>на линию, где потолок встречается со стенами</span><span><b>2</b>в угол потолка</span><span><b>4</b>в угол пола прямо под точкой 2</span><span><i></i>зелёный пунктир — где получился потолок</span></div>
     
     <div class="card col"><b>Какой это угол на чертеже?</b><canvas id="fpPlan" class="fpplan"></canvas>
     <span class="sm">Нажмите на угол, который на фото. Синяя стена — слева на фото, оранжевая — справа, красная точка — где стоял телефон.</span></div>
@@ -131,7 +150,7 @@ function vFoto(eid, rid) {
     ${L.map(l => `<div class="ln"><span class="f1 sm">${esc(l.name)}</span><span class="sm nw">${num(l.qty)} ${esc(l.unit)}</span></div>`).join('')}
     <div class="ln"><b class="f1">Стоимость помещения</b>${sumS(Calc.roomTotal(r, PXC()))}</div></div>
     <button class="btn p" data-fp="share">${I.share}Отправить клиенту</button>
-    <button class="btn t" data-fp="edit">${I.edit}Изменить точки</button>
+    <button class="btn t" data-fp="edit">${I.edit}Поправить линию потолка</button>
     <button class="btn t" data-fp="newPhoto">${I.camera}Другое фото</button></div></div>`;
   }
   requestAnimationFrame(fpMount);
@@ -271,7 +290,7 @@ function fpSrc(fp) {
 function fpMake(r, night) {
   const key = fpKey(night); if (FP.cache.has(key)) return FP.cache.get(key);
   const fp = r.fp, sc = fpScene(r), g = fpSolve(fp, sc); if (!g) return null;
-  const src = fpSrc(fp), res = FotoPot.render(src.data, g, sc, { night, look: FP.look, color: fpRgb(FP.color), show: FP.show });
+  const src = fpSrc(fp), res = FotoPot.render(src.data, g, sc, { night, look: FP.look, color: fpRgb(FP.color), show: FP.show, maps: fpMaps(fp) });
   const cv = document.createElement('canvas'); cv.width = src.data.width; cv.height = src.data.height;
   const x = cv.getContext('2d'); x.putImageData(res.img, 0, 0); FotoPot.drawChand(x, res.chand, night);
   if (FP.cache.size > 5) FP.cache.delete(FP.cache.keys().next().value);

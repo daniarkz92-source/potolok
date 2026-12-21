@@ -262,6 +262,9 @@ header h1{font-size:21px}
 [data-theme=dark] .fpstat.warn{background:#2a2418;color:#e8b45a;border-color:#4a3e26}
 .fpintro{align-items:center;text-align:center;gap:8px}
 .fpsvg{width:180px;height:auto;color:var(--mut)}
+.spin{width:34px;height:34px;border-radius:50%;border:3px solid rgba(127,127,127,.25);border-top-color:var(--acc,#2F5D8A);animation:spin 0.9s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.fpauto{gap:4px;border-left:4px solid #4ade80}
 .fpseg{justify-content:center}
 .fpseg .chip,.v3bar .chip{display:inline-flex;align-items:center;gap:6px}
 .fpseg .chip svg{width:16px;height:16px}
