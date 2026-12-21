@@ -538,7 +538,10 @@ function planChange(t) {
 }
 document.addEventListener('click', ev => {
   if (!PE || top_()?.t !== 'plan' || ev.target.closest('.mask')) return;
-  const m = ev.target.closest('[data-mode]'); if (m) { const k = +m.dataset.mode; if (PE.mode === k && k) PE.mode = 0; else { PE.mode = k; if (isLightMode(k)) PE.lightType = null; if (k === 2) PE.trackType = null; if (k === 3) PE.curtainType = null; } PE.selCorner = -1; PE.selWall = -1; PE.selLight = -1; PE.selTrack = -1; PE.selOp = -1; return peRender(); }
+  const m = ev.target.closest('[data-mode]'); if (m) { const k = +m.dataset.mode; if (PE.mode === k && k) PE.mode = 0; else { PE.mode = k; if (isLightMode(k)) PE.lightType = null; if (k === 2) PE.trackType = null; if (k === 3) PE.curtainType = null; } PE.selCorner = -1; PE.selWall = -1; PE.selLight = -1; PE.selTrack = -1; PE.selOp = -1;
+    // вид один (люстра, вытяжка) — выбирать нечего: выбран сразу, люстра встаёт по центру
+    if (PE.mode === k && isLightMode(k)) { const L = lightItems(k); if (L.length === 1) return planChange({ id: 'lightPick', value: L[0].id }); }
+    return peRender(); }
   const ot = ev.target.closest('[data-optype]'); if (ot) { PE.opType = ot.dataset.optype; return peRender(); }
   const ap = ev.target.closest('[data-allprof]'); if (ap) return peSet({ wp: PE.pts.map(() => ap.dataset.allprof) });
   const d = ev.target.closest('[data-dim]'); if (d) return dimSheet(peSelDims()[+d.dataset.dim]);
