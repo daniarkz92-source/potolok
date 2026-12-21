@@ -45,11 +45,13 @@ ol{margin:6px 0 0;padding-left:20px}
 </style></head><body>
 <header><h1>Компании (владелец)</h1><p>Создавайте фирмы, меняйте число мест, сбрасывайте пароль директора.</p></header>
 <main>
+<section class="card hide" id="loading" style="text-align:center"><p id="loadT" style="margin:0">Загрузка…</p><button class="o hide" id="retry" style="margin-top:12px">Повторить</button></section>
 <section class="card" id="loginBox">
  <h2>Вход владельца</h2>
  <form id="loginForm"><label for="key">Пароль владельца</label><input id="key" type="password" autocomplete="current-password">
  <div class="err" id="lerr"></div><button type="submit" style="width:100%">Войти</button></form>
 </section>
+<script>try{if(localStorage.getItem('ptlk.own')){document.getElementById('loginBox').classList.add('hide');document.getElementById('loading').classList.remove('hide')}}catch(e){}</script>
 <div id="cab" class="hide" style="display:flex;flex-direction:column;gap:14px">
  <section class="card">
   <h2>Новая компания</h2>
@@ -87,7 +89,7 @@ let KEY=null;try{KEY=localStorage.getItem('ptlk.own')}catch(e){}
 const KAB=location.href.replace(/vladelec\.html.*$/,'kabinet.html');
 function ask(text){return new Promise(r=>{$('dlgT').textContent=text;$('dlg').classList.remove('hide');$('dlgYes').onclick=()=>{$('dlg').classList.add('hide');r(true)};$('dlgNo').onclick=()=>{$('dlg').classList.add('hide');r(false)}})}
 async function call(p,b={}){const r=await KAPI.post('adm/'+p,{key:KEY,...b});if(r.error==='key'){logout();$('lerr').textContent=ERR.key}return r}
-function logout(){KEY=null;try{localStorage.removeItem('ptlk.own')}catch(e){}$('cab').classList.add('hide');$('loginBox').classList.remove('hide')}
+function logout(){KEY=null;try{localStorage.removeItem('ptlk.own')}catch(e){}$('cab').classList.add('hide');$('loading').classList.add('hide');$('loginBox').classList.remove('hide')}
 function creds(name,code,login,pass){return `Кабинет компании «${name}» в приложении «Потолок»\n\nВход для директора: ${KAB}\nЛогин: ${login}\nПароль: ${pass}\n\nКод компании для сотрудников: ${code}\nСотрудник открывает «Потолок» → «Ключ компании» → вписывает код, имя и телефон. Вы разрешаете заявку в кабинете.`}
 function showNew(t){$('newText').textContent=t;$('newBox').classList.remove('hide');$('newBox').scrollIntoView({behavior:'smooth'})}
 function show(r){if(!r.ok){if(r.error!=='key')$('lerr').textContent=ERR[r.error]||r.error;return}
@@ -98,7 +100,7 @@ function show(r){if(!r.ok){if(r.error!=='key')$('lerr').textContent=ERR[r.error]
   <div class="row" style="width:100%"><label style="margin:0" for="s${c.id}">Мест</label><input id="s${c.id}" type="number" min="1" value="${c.seats}" style="width:90px;padding:8px 10px"><button data-a="seats" data-id="${c.id}">Сохранить</button>
   <button class="o" data-a="devs" data-id="${c.id}">Телефоны</button><button class="o" data-a="pass" data-id="${c.id}" data-n="${esc(c.name)}" data-c="${esc(c.code)}">Новый пароль</button>
   <button class="o" data-a="toggle" data-id="${c.id}" data-on="${c.active?1:0}">${c.active?'Отключить':'Включить'}</button><button class="r" data-a="del" data-id="${c.id}" data-n="${esc(c.name)}">Удалить</button></div></div>`).join(''):'<p class="mut" style="margin:0">Компаний пока нет.</p>'}
-async function load(){if(KEY)show(await call('list'))}
+async function load(){if(!KEY)return;const r=await call('list');if(r.ok)show(r)}
 $('loginForm').addEventListener('submit',async e=>{e.preventDefault();KEY=$('key').value.trim();$('lerr').textContent='';const r=await call('list');if(r.ok){try{localStorage.setItem('ptlk.own',KEY)}catch(e){}$('key').value=''}show(r)});
 $('create').onclick=async()=>{$('nerr').textContent='';const name=$('nName').value.trim();if(!name){$('nerr').textContent=ERR.name;return}
  $('create').disabled=true;const r=await call('create',{name,seats:+$('nSeats').value,login:$('nLogin').value.trim(),note:$('nNote').value.trim()});$('create').disabled=false;
@@ -114,7 +116,8 @@ document.addEventListener('click',async e=>{const b=e.target.closest('button[dat
  else if(a==='devs'){const r=await call('devices',{id});const el=$('dv'+id);if(!r.ok)return;
   el.innerHTML=r.devices.length?r.devices.map(d=>`<div class="mut">• ${esc(d.name)} ${d.phone?esc(d.phone):''} — ${plat(d.plat)} ${esc(d.dev)}, ${ST[d.status]||d.status}</div>`).join(''):'<div class="mut">Телефонов нет</div>'}});
 $('refresh').onclick=load;$('logout').onclick=logout;
-load();
+async function first(){if(!KEY){$('loading').classList.add('hide');$('loginBox').classList.remove('hide');return}$('loginBox').classList.add('hide');$('loading').classList.remove('hide');$('retry').classList.add('hide');$('loadT').textContent='Загрузка…';const r=await call('list');$('loading').classList.add('hide');if(r.ok)show(r);else if(r.error==='net'){$('loading').classList.remove('hide');$('loadT').textContent=ERR.net;$('retry').classList.remove('hide')}else{logout();if(ERR[r.error])$('lerr').textContent=ERR[r.error]}}
+$('retry').onclick=first;first();
 }
 </script>
 </body></html>

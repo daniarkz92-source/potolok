@@ -21,7 +21,7 @@ async function checkLease(){const co=LIC.co;if(!co||!co.lease)return null;const 
 let coBusy=false;
 // спросить сервер: заявка / продлить пропуск / не отвязали ли. force — по кнопке.
 async function coCheck(force){const co=LIC.co;if(!co||coBusy||typeof KAPI==='undefined')return;if(!navigator.onLine&&!force)return;
- if(!force&&co.st==='active'&&co.last&&Date.now()-co.last<3*3600000)return;
+ if(!force&&co.st==='active'&&co.last&&Date.now()-co.last<50000)return;
  coBusy=true;let r;try{r=await KAPI.post('check',{code:co.code,dev:LIC.dev})}finally{coBusy=false}
  if(!r||!r.ok){if(force)toast(r&&r.error==='net'?'Нет связи с сервером. Проверьте интернет.':'Не удалось проверить');return}
  const was=licState.kind;co.last=Date.now();co.st=r.status;if(r.company)co.cname=r.company;
@@ -93,6 +93,7 @@ async function checkBlock(){if(!navigator.onLine)return;try{const r=await fetch(
  const b=list.includes(LIC.dev);if(b!==!!LIC.blocked){LIC.blocked=b;saveLic();await evalLic();if(!b)render()}}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){LIC.maxDay=Math.max(LIC.maxDay,dayNow());saveLic();evalLic();checkBlock();coCheck()}});
 setTimeout(checkBlock,800);setTimeout(()=>coCheck(),1200);
-// пока ждём директора — проверяем сами раз в 20 секунд
+// пока ждём директора — раз в 20 секунд; с ключом компании — раз в минуту (3.31: отвязка доходит сразу)
 setInterval(()=>{if(!document.hidden&&LIC.co&&LIC.co.st==='pending')coCheck()},20000);
+setInterval(()=>{if(!document.hidden&&LIC.co&&LIC.co.st==='active')coCheck()},60000);
 addEventListener('online',()=>coCheck());

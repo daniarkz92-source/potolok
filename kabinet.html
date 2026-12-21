@@ -44,6 +44,7 @@ ol{margin:6px 0 0;padding-left:20px}
 </style></head><body>
 <header><h1>Кабинет компании</h1><p>Ключи «Потолка» для сотрудников: разрешайте и отвязывайте телефоны сами.</p></header>
 <main>
+<section class="card hide" id="loading" style="text-align:center"><p id="loadT" style="margin:0">Загрузка…</p><button class="o hide" id="retry" style="margin-top:12px">Повторить</button></section>
 <section class="card" id="loginBox">
  <h2>Вход для директора</h2>
  <p class="mut" style="margin:0">Логин и пароль выдал продавец приложения.</p>
@@ -54,6 +55,7 @@ ol{margin:6px 0 0;padding-left:20px}
   <button type="submit" id="lbtn" style="width:100%">Войти</button>
  </form>
 </section>
+<script>try{if(localStorage.getItem('ptlk.dir')){document.getElementById('loginBox').classList.add('hide');document.getElementById('loading').classList.remove('hide')}}catch(e){}</script>
 
 <div id="cab" class="hide" style="display:flex;flex-direction:column;gap:14px">
  <section class="card">
@@ -114,7 +116,7 @@ let TOK=null;try{TOK=localStorage.getItem('ptlk.dir')}catch(e){}
 let data=null;
 function ask(text){return new Promise(r=>{$('dlgT').textContent=text;$('dlg').classList.remove('hide');$('dlgYes').onclick=()=>{$('dlg').classList.add('hide');r(true)};$('dlgNo').onclick=()=>{$('dlg').classList.add('hide');r(false)}})}
 async function call(path,b={}){const r=await KAPI.post('dir/'+path,{token:TOK,...b});if(r.error==='session'){logout();}return r}
-function logout(){TOK=null;try{localStorage.removeItem('ptlk.dir')}catch(e){}$('cab').classList.add('hide');$('loginBox').classList.remove('hide')}
+function logout(){TOK=null;try{localStorage.removeItem('ptlk.dir')}catch(e){}$('cab').classList.add('hide');$('loading').classList.add('hide');$('loginBox').classList.remove('hide')}
 function show(r){if(!r.ok){alertMsg(ERR[r.error]||'Ошибка: '+r.error);return}data=r;const c=r.company;
  $('loginBox').classList.add('hide');$('cab').classList.remove('hide');
  $('coName').textContent=c.name;$('sUsed').textContent=c.used;$('sFree').textContent=Math.max(0,c.seats-c.used);$('sAll').textContent=c.seats;$('coCode').textContent=c.code;$('who').textContent='Логин: '+c.login;
@@ -128,7 +130,7 @@ function show(r){if(!r.ok){alertMsg(ERR[r.error]||'Ошибка: '+r.error);retu
   <div class="row"><button class="r" data-a="unbind" data-id="${d.id}" data-n="${esc(d.name)}">Отвязать</button></div></div>`).join(''):'<p class="mut" style="margin:0">Пока никого. Отправьте сотрудникам код компании.</p>';
  $('rem').innerHTML=R.map(d=>`<div class="dev">${head(d)}</div><div class="row"><button class="o" data-a="approve" data-id="${d.id}" ${full?'disabled':''}>Вернуть</button><button class="o" data-a="forget" data-id="${d.id}">Убрать из списка</button></div></div>`).join('')}
 function alertMsg(t){$('dlgT').textContent=t;$('dlg').classList.remove('hide');$('dlgNo').classList.add('hide');$('dlgYes').textContent='Понятно';$('dlgYes').className='';$('dlgYes').onclick=()=>{$('dlg').classList.add('hide');$('dlgNo').classList.remove('hide');$('dlgYes').textContent='Да';$('dlgYes').className='r'}}
-async function load(){if(!TOK)return;show(await call('list'))}
+async function load(){if(!TOK)return;const r=await call('list');if(r.ok)show(r)}
 $('loginForm').addEventListener('submit',async e=>{e.preventDefault();$('lerr').textContent='';$('lbtn').disabled=true;
  const r=await KAPI.post('dir/login',{login:$('lg').value.trim(),password:$('pw').value});$('lbtn').disabled=false;
  if(!r.ok){$('lerr').textContent=ERR[r.error]||'Ошибка входа';return}
@@ -144,7 +146,8 @@ $('shareCode').onclick=()=>{const t=`Код компании для «Потол
 $('pbtn').onclick=async()=>{$('perr').textContent='';const r=await call('password',{old:$('op').value,password:$('np').value});
  if(!r.ok){$('perr').textContent=ERR[r.error]||r.error;return}TOK=r.token;try{localStorage.setItem('ptlk.dir',TOK)}catch(e){}$('op').value=$('np').value='';$('perr').style.color='var(--grn)';$('perr').textContent='Пароль изменён'};
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)load()});
-load();
+async function first(){if(!TOK){$('loading').classList.add('hide');$('loginBox').classList.remove('hide');return}$('loginBox').classList.add('hide');$('loading').classList.remove('hide');$('retry').classList.add('hide');$('loadT').textContent='Загрузка…';const r=await call('list');$('loading').classList.add('hide');if(r.ok)show(r);else if(r.error==='net'){$('loading').classList.remove('hide');$('loadT').textContent=ERR.net;$('retry').classList.remove('hide')}else{logout();if(ERR[r.error])$('lerr').textContent=ERR[r.error]}}
+$('retry').onclick=first;first();
 }
 </script>
 </body></html>
