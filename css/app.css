@@ -276,3 +276,5 @@ header h1{font-size:21px}
 .fpshots{display:flex;gap:6px}
 .fpshots img{flex:1;min-width:0;border-radius:10px;align-self:flex-start}
 .btn[disabled]{opacity:.45;pointer-events:none}
+.lock .note,.mask .note{background:var(--accc);border:1px solid var(--acc);border-radius:14px;padding:12px}
+.lock details summary,.mask details summary{padding:6px 0}

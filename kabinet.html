@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Кабинет компании · Потолок</title>
+<meta name="theme-color" content="#2f5d8a">
+<link rel="icon" href="icon-192.png">
+<style>
+:root{--bg:#F1F4F9;--card:#fff;--ink:#18202B;--mut:#6B7686;--pri:#2F5D8A;--pric:#EAF1FA;--line:#E6EBF2;--red:#C0392B;--grn:#1E8E4E;--amb:#B0874B;--ambc:#F3E6D1;--hdg:linear-gradient(90deg,#1E3F66 0%,#2F5D8A 50%,#4C8FD6 100%);color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#0F1114;--card:#181B20;--ink:#EEEAE2;--mut:#8C887F;--pric:#1c3550;--line:#2B2F36;--red:#FF8A7A;--grn:#5FD08E;--ambc:#2A2418;color-scheme:dark}}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{background:var(--hdg);color:#fff;padding:22px 18px 26px}
+header h1{margin:0 auto;max-width:720px;font-size:26px;line-height:1.1}
+header p{margin:6px auto 0;max-width:720px;opacity:.9;font-size:15px}
+main{max-width:720px;margin:0 auto;padding:16px 14px 48px;display:flex;flex-direction:column;gap:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px}
+.card h2{margin:0 0 10px;font-size:19px}
+label{display:block;font-weight:600;font-size:14px;margin:10px 0 4px}
+input{width:100%;font:16px system-ui,sans-serif;padding:12px 14px;border:1.5px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink)}
+input:focus{outline:none;border-color:var(--pri)}
+button{font:600 15px system-ui,sans-serif;min-height:44px;padding:0 16px;border:0;border-radius:12px;background:linear-gradient(135deg,#2F5D8A,#4C8FD6);color:#fff;cursor:pointer}
+button.o{background:transparent;color:var(--pri);border:1.5px solid var(--pri)}
+button.r{background:transparent;color:var(--red);border:1.5px solid var(--red)}
+button.g{background:var(--grn)}
+button:disabled{opacity:.45;cursor:default}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.f1{flex:1}
+.mut{color:var(--mut);font-size:14px}
+.err{color:var(--red);font-size:14px;min-height:1.3em;margin-top:6px}
+.big{font-size:34px;font-weight:800;line-height:1}
+.code{font:800 26px ui-monospace,Menlo,monospace;letter-spacing:.06em;white-space:nowrap}
+.seats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;text-align:center}
+.seats div{background:var(--pric);border-radius:14px;padding:10px 6px}
+.seats small{display:block;color:var(--mut);font-size:13px}
+.dev{border-top:1px solid var(--line);padding:12px 0;display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap}
+.dev:first-child{border-top:0}
+.dev .who{flex:1 1 220px}
+.dev b{font-size:17px}
+.tag{display:inline-block;font-size:12px;font-weight:700;border-radius:999px;padding:2px 9px;margin-left:6px;vertical-align:2px}
+.t-act{background:#DFF3E7;color:#1E6B3E}.t-pen{background:var(--ambc);color:#7A5A2A}.t-rem{background:var(--line);color:var(--mut)}
+.note{background:var(--ambc);border-radius:14px;padding:12px 14px;font-size:15px}
+.hide{display:none!important}
+ol{margin:6px 0 0;padding-left:20px}
+</style></head><body>
+<header><h1>Кабинет компании</h1><p>Ключи «Потолка» для сотрудников: разрешайте и отвязывайте телефоны сами.</p></header>
+<main>
+<section class="card" id="loginBox">
+ <h2>Вход для директора</h2>
+ <p class="mut" style="margin:0">Логин и пароль выдал продавец приложения.</p>
+ <form id="loginForm">
+  <label for="lg">Логин</label><input id="lg" autocomplete="username" autocapitalize="off" spellcheck="false">
+  <label for="pw">Пароль</label><input id="pw" type="password" autocomplete="current-password">
+  <div class="err" id="lerr"></div>
+  <button type="submit" id="lbtn" style="width:100%">Войти</button>
+ </form>
+</section>
+
+<div id="cab" class="hide" style="display:flex;flex-direction:column;gap:14px">
+ <section class="card">
+  <div class="row"><h2 class="f1" id="coName" style="margin:0">—</h2><button class="o" id="refresh">Обновить</button></div>
+  <div class="seats" style="margin-top:12px">
+   <div><span class="big" id="sUsed">0</span><small>занято</small></div>
+   <div><span class="big" id="sFree">0</span><small>свободно</small></div>
+   <div><span class="big" id="sAll">0</span><small>всего мест</small></div>
+  </div>
+  <div style="margin-top:14px" class="mut">Код компании для сотрудников</div>
+  <div class="row"><span class="code f1" id="coCode">—</span><button class="o" id="copyCode">Скопировать</button><button class="o" id="shareCode">Отправить</button></div>
+  <details style="margin-top:10px"><summary class="mut" style="cursor:pointer">Как подключить сотрудника</summary>
+   <ol class="mut"><li>Сотрудник ставит «Потолок» и на экране активации нажимает «Ключ компании».</li><li>Вписывает этот код, своё имя и телефон и отправляет заявку.</li><li>Заявка появляется здесь, вы нажимаете «Разрешить» — у сотрудника всё включается.</li><li>Ушёл сотрудник или потерял телефон — нажмите «Отвязать», место освободится. Его телефон выключится, как только выйдет в интернет.</li></ol>
+  </details>
+ </section>
+
+ <section class="card" id="pendBox">
+  <h2>Новые заявки</h2>
+  <div id="pend"></div>
+ </section>
+
+ <section class="card">
+  <h2>Сотрудники</h2>
+  <div id="act"></div>
+ </section>
+
+ <section class="card" id="remBox">
+  <h2>Отвязанные</h2>
+  <div id="rem"></div>
+ </section>
+
+ <section class="card">
+  <details><summary style="cursor:pointer;font-weight:600">Сменить пароль</summary>
+   <label for="op">Старый пароль</label><input id="op" type="password" autocomplete="current-password">
+   <label for="np">Новый пароль (не короче 6 знаков)</label><input id="np" type="password" autocomplete="new-password">
+   <div class="err" id="perr"></div>
+   <button id="pbtn">Сменить пароль</button>
+  </details>
+  <div class="row" style="margin-top:14px"><span class="mut f1" id="who"></span><button class="o" id="logout">Выйти</button></div>
+ </section>
+</div>
+<p class="mut" style="text-align:center">Вопросы по ключам: <a href="https://wa.me/77478488463">WhatsApp 8 747 848 84 63</a></p>
+</main>
+<div id="dlg" class="hide" style="position:fixed;inset:0;background:rgba(0,0,0,.45);display:grid;place-items:center;padding:16px;z-index:9">
+ <div class="card" style="max-width:420px;width:100%"><p id="dlgT" style="margin:0 0 14px;font-size:17px"></p>
+ <div class="row" style="justify-content:flex-end"><button class="o" id="dlgNo">Нет</button><button class="r" id="dlgYes">Да</button></div></div>
+</div>
+<script src="js/kabinet-api.js?v=1"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=t=>t?new Date(t).toLocaleString('ru-RU',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}):'—';
+const ago=t=>{if(!t)return'—';const d=(Date.now()-t)/86400000;return d<1?'сегодня':d<2?'вчера':Math.floor(d)+' дн. назад'};
+const plat=p=>p==='ios'?'iPhone':p==='android'?'Android':'';
+const ERR={login:'Неверный логин или пароль',wait:'Слишком много попыток. Подождите 5 минут.',off:'Ключи компании отключены. Свяжитесь с продавцом.',full:'Все места заняты. Отвяжите кого-нибудь или докупите места у продавца.',net:'Нет связи с сервером. Проверьте интернет.',oldpass:'Старый пароль неверный',short:'Новый пароль слишком короткий',session:'Войдите заново'};
+let TOK=null;try{TOK=localStorage.getItem('ptlk.dir')}catch(e){}
+let data=null;
+function ask(text){return new Promise(r=>{$('dlgT').textContent=text;$('dlg').classList.remove('hide');$('dlgYes').onclick=()=>{$('dlg').classList.add('hide');r(true)};$('dlgNo').onclick=()=>{$('dlg').classList.add('hide');r(false)}})}
+async function call(path,b={}){const r=await KAPI.post('dir/'+path,{token:TOK,...b});if(r.error==='session'){logout();}return r}
+function logout(){TOK=null;try{localStorage.removeItem('ptlk.dir')}catch(e){}$('cab').classList.add('hide');$('loginBox').classList.remove('hide')}
+function show(r){if(!r.ok){alertMsg(ERR[r.error]||'Ошибка: '+r.error);return}data=r;const c=r.company;
+ $('loginBox').classList.add('hide');$('cab').classList.remove('hide');
+ $('coName').textContent=c.name;$('sUsed').textContent=c.used;$('sFree').textContent=Math.max(0,c.seats-c.used);$('sAll').textContent=c.seats;$('coCode').textContent=c.code;$('who').textContent='Логин: '+c.login;
+ const full=c.used>=c.seats;
+ const P=r.devices.filter(d=>d.status==='pending'),A=r.devices.filter(d=>d.status==='active'),R=r.devices.filter(d=>d.status==='removed');
+ $('pendBox').classList.toggle('hide',!P.length);$('remBox').classList.toggle('hide',!R.length);
+ const head=d=>`<div class="who"><b>${esc(d.name)}</b>${d.phone?`<div>${esc(d.phone)}</div>`:''}<div class="mut">${plat(d.plat)} · код ${esc(d.dev)}</div>`;
+ $('pend').innerHTML=P.map(d=>`<div class="dev">${head(d)}<div class="mut">Заявка: ${fmt(d.created)}</div>${full?'<div class="mut" style="color:var(--red)">Нет свободных мест</div>':''}</div>
+  <div class="row"><button class="g" data-a="approve" data-id="${d.id}" ${full?'disabled':''}>Разрешить</button><button class="r" data-a="reject" data-id="${d.id}">Отклонить</button></div></div>`).join('');
+ $('act').innerHTML=A.length?A.map(d=>`<div class="dev">${head(d)}<div class="mut">Подключён: ${fmt(d.approved)} · был в сети: ${ago(d.lastSeen)}</div></div>
+  <div class="row"><button class="r" data-a="unbind" data-id="${d.id}" data-n="${esc(d.name)}">Отвязать</button></div></div>`).join(''):'<p class="mut" style="margin:0">Пока никого. Отправьте сотрудникам код компании.</p>';
+ $('rem').innerHTML=R.map(d=>`<div class="dev">${head(d)}</div><div class="row"><button class="o" data-a="approve" data-id="${d.id}" ${full?'disabled':''}>Вернуть</button><button class="o" data-a="forget" data-id="${d.id}">Убрать из списка</button></div></div>`).join('')}
+function alertMsg(t){$('dlgT').textContent=t;$('dlg').classList.remove('hide');$('dlgNo').classList.add('hide');$('dlgYes').textContent='Понятно';$('dlgYes').className='';$('dlgYes').onclick=()=>{$('dlg').classList.add('hide');$('dlgNo').classList.remove('hide');$('dlgYes').textContent='Да';$('dlgYes').className='r'}}
+async function load(){if(!TOK)return;show(await call('list'))}
+$('loginForm').addEventListener('submit',async e=>{e.preventDefault();$('lerr').textContent='';$('lbtn').disabled=true;
+ const r=await KAPI.post('dir/login',{login:$('lg').value.trim(),password:$('pw').value});$('lbtn').disabled=false;
+ if(!r.ok){$('lerr').textContent=ERR[r.error]||'Ошибка входа';return}
+ TOK=r.token;try{localStorage.setItem('ptlk.dir',TOK)}catch(e){}$('pw').value='';load()});
+document.addEventListener('click',async e=>{const b=e.target.closest('button[data-a]');if(!b)return;const a=b.dataset.a,id=+b.dataset.id;
+ if(a==='unbind'&&!await ask(`Отвязать «${b.dataset.n}»? Место освободится, его телефон выключится при выходе в интернет. Проекты на телефоне не удаляются.`))return;
+ if(a==='reject'&&!await ask('Отклонить заявку?'))return;
+ b.disabled=true;show(await call(a,{id}))});
+$('refresh').onclick=load;$('logout').onclick=logout;
+$('copyCode').onclick=async()=>{try{await navigator.clipboard.writeText($('coCode').textContent);$('copyCode').textContent='Скопировано'}catch(e){}};
+$('shareCode').onclick=()=>{const t=`Код компании для «Потолка»: ${$('coCode').textContent}\nОткройте приложение → «Ключ компании» → впишите код, имя и телефон.`;
+ if(navigator.share)navigator.share({text:t}).catch(()=>{});else location.href='https://wa.me/?text='+encodeURIComponent(t)};
+$('pbtn').onclick=async()=>{$('perr').textContent='';const r=await call('password',{old:$('op').value,password:$('np').value});
+ if(!r.ok){$('perr').textContent=ERR[r.error]||r.error;return}TOK=r.token;try{localStorage.setItem('ptlk.dir',TOK)}catch(e){}$('op').value=$('np').value='';$('perr').style.color='var(--grn)';$('perr').textContent='Пароль изменён'};
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)load()});
+load();
+}
+</script>
+</body></html>

@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Компании · владелец · Потолок</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#2f5d8a">
+<link rel="icon" href="icon-192.png">
+<style>
+:root{--bg:#F1F4F9;--card:#fff;--ink:#18202B;--mut:#6B7686;--pri:#2F5D8A;--pric:#EAF1FA;--line:#E6EBF2;--red:#C0392B;--grn:#1E8E4E;--amb:#B0874B;--ambc:#F3E6D1;--hdg:linear-gradient(90deg,#1E3F66 0%,#2F5D8A 50%,#4C8FD6 100%);color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#0F1114;--card:#181B20;--ink:#EEEAE2;--mut:#8C887F;--pric:#1c3550;--line:#2B2F36;--red:#FF8A7A;--grn:#5FD08E;--ambc:#2A2418;color-scheme:dark}}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{background:var(--hdg);color:#fff;padding:22px 18px 26px}
+header h1{margin:0 auto;max-width:720px;font-size:26px;line-height:1.1}
+header p{margin:6px auto 0;max-width:720px;opacity:.9;font-size:15px}
+main{max-width:720px;margin:0 auto;padding:16px 14px 48px;display:flex;flex-direction:column;gap:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px}
+.card h2{margin:0 0 10px;font-size:19px}
+label{display:block;font-weight:600;font-size:14px;margin:10px 0 4px}
+input{width:100%;font:16px system-ui,sans-serif;padding:12px 14px;border:1.5px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink)}
+input:focus{outline:none;border-color:var(--pri)}
+button{font:600 15px system-ui,sans-serif;min-height:44px;padding:0 16px;border:0;border-radius:12px;background:linear-gradient(135deg,#2F5D8A,#4C8FD6);color:#fff;cursor:pointer}
+button.o{background:transparent;color:var(--pri);border:1.5px solid var(--pri)}
+button.r{background:transparent;color:var(--red);border:1.5px solid var(--red)}
+button.g{background:var(--grn)}
+button:disabled{opacity:.45;cursor:default}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.f1{flex:1}
+.mut{color:var(--mut);font-size:14px}
+.err{color:var(--red);font-size:14px;min-height:1.3em;margin-top:6px}
+.big{font-size:34px;font-weight:800;line-height:1}
+.code{font:800 26px ui-monospace,Menlo,monospace;letter-spacing:.06em;white-space:nowrap}
+.seats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;text-align:center}
+.seats div{background:var(--pric);border-radius:14px;padding:10px 6px}
+.seats small{display:block;color:var(--mut);font-size:13px}
+.dev{border-top:1px solid var(--line);padding:12px 0;display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap}
+.dev:first-child{border-top:0}
+.dev .who{flex:1 1 220px}
+.dev b{font-size:17px}
+.tag{display:inline-block;font-size:12px;font-weight:700;border-radius:999px;padding:2px 9px;margin-left:6px;vertical-align:2px}
+.t-act{background:#DFF3E7;color:#1E6B3E}.t-pen{background:var(--ambc);color:#7A5A2A}.t-rem{background:var(--line);color:var(--mut)}
+.note{background:var(--ambc);border-radius:14px;padding:12px 14px;font-size:15px}
+.hide{display:none!important}
+ol{margin:6px 0 0;padding-left:20px}
+</style></head><body>
+<header><h1>Компании (владелец)</h1><p>Создавайте фирмы, меняйте число мест, сбрасывайте пароль директора.</p></header>
+<main>
+<section class="card" id="loginBox">
+ <h2>Вход владельца</h2>
+ <form id="loginForm"><label for="key">Пароль владельца</label><input id="key" type="password" autocomplete="current-password">
+ <div class="err" id="lerr"></div><button type="submit" style="width:100%">Войти</button></form>
+</section>
+<div id="cab" class="hide" style="display:flex;flex-direction:column;gap:14px">
+ <section class="card">
+  <h2>Новая компания</h2>
+  <label for="nName">Название фирмы</label><input id="nName" placeholder="ТОО «Потолки Астана»">
+  <label for="nSeats">Сколько мест (телефонов)</label><input id="nSeats" type="number" min="1" max="10000" value="10" inputmode="numeric">
+  <label for="nLogin">Логин директора (можно пусто — придумается сам)</label><input id="nLogin" autocapitalize="off" spellcheck="false" placeholder="potolki-astana">
+  <label for="nNote">Заметка для себя (имя директора, телефон, оплата)</label><input id="nNote">
+  <div class="err" id="nerr"></div>
+  <button id="create" style="width:100%">Создать компанию</button>
+ </section>
+ <section class="card hide" id="newBox" style="border:2px solid var(--grn)">
+  <h2>Отправьте директору</h2>
+  <pre id="newText" style="white-space:pre-wrap;font:15px/1.5 system-ui,sans-serif;margin:0 0 12px"></pre>
+  <div class="row"><button id="newCopy">Скопировать</button><button class="o" id="newWa">Отправить в WhatsApp</button></div>
+  <p class="mut">Пароль показывается один раз. Забыли — нажмите «Новый пароль» у компании.</p>
+ </section>
+ <section class="card"><div class="row"><h2 class="f1" style="margin:0">Компании</h2><button class="o" id="refresh">Обновить</button></div><div id="list"></div></section>
+ <div class="row"><span class="f1"></span><button class="o" id="logout">Выйти</button></div>
+</div>
+</main>
+<div id="dlg" class="hide" style="position:fixed;inset:0;background:rgba(0,0,0,.45);display:grid;place-items:center;padding:16px;z-index:9">
+ <div class="card" style="max-width:420px;width:100%"><p id="dlgT" style="margin:0 0 14px;font-size:17px"></p>
+ <div class="row" style="justify-content:flex-end"><button class="o" id="dlgNo">Нет</button><button class="r" id="dlgYes">Да</button></div></div>
+</div>
+<script src="js/kabinet-api.js?v=1"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=t=>t?new Date(t).toLocaleDateString('ru-RU'):'—';
+const plat=p=>p==='ios'?'iPhone':p==='android'?'Android':'';
+const ST={active:'подключён',pending:'заявка',removed:'отвязан'};
+const ERR={key:'Неверный пароль владельца',wait:'Слишком много попыток. Подождите 10 минут.',net:'Нет связи с сервером. Проверьте интернет.',name:'Впишите название',loginTaken:'Такой логин уже есть'};
+let KEY=null;try{KEY=localStorage.getItem('ptlk.own')}catch(e){}
+const KAB=location.href.replace(/vladelec\.html.*$/,'kabinet.html');
+function ask(text){return new Promise(r=>{$('dlgT').textContent=text;$('dlg').classList.remove('hide');$('dlgYes').onclick=()=>{$('dlg').classList.add('hide');r(true)};$('dlgNo').onclick=()=>{$('dlg').classList.add('hide');r(false)}})}
+async function call(p,b={}){const r=await KAPI.post('adm/'+p,{key:KEY,...b});if(r.error==='key'){logout();$('lerr').textContent=ERR.key}return r}
+function logout(){KEY=null;try{localStorage.removeItem('ptlk.own')}catch(e){}$('cab').classList.add('hide');$('loginBox').classList.remove('hide')}
+function creds(name,code,login,pass){return `Кабинет компании «${name}» в приложении «Потолок»\n\nВход для директора: ${KAB}\nЛогин: ${login}\nПароль: ${pass}\n\nКод компании для сотрудников: ${code}\nСотрудник открывает «Потолок» → «Ключ компании» → вписывает код, имя и телефон. Вы разрешаете заявку в кабинете.`}
+function showNew(t){$('newText').textContent=t;$('newBox').classList.remove('hide');$('newBox').scrollIntoView({behavior:'smooth'})}
+function show(r){if(!r.ok){if(r.error!=='key')$('lerr').textContent=ERR[r.error]||r.error;return}
+ $('loginBox').classList.add('hide');$('cab').classList.remove('hide');
+ $('list').innerHTML=r.companies.length?r.companies.map(c=>`<div class="dev"><div class="who"><b>${esc(c.name)}</b>${c.active?'':'<span class="tag t-rem">отключена</span>'}
+  <div>Код: <b>${esc(c.code)}</b> · логин: <b>${esc(c.login)}</b></div><div class="mut">Мест: ${c.used} из ${c.seats}${c.pending?` · заявок: ${c.pending}`:''} · создана ${fmt(c.created)}</div>${c.note?`<div class="mut">${esc(c.note)}</div>`:''}
+  <div id="dv${c.id}"></div></div>
+  <div class="row" style="width:100%"><label style="margin:0" for="s${c.id}">Мест</label><input id="s${c.id}" type="number" min="1" value="${c.seats}" style="width:90px;padding:8px 10px"><button data-a="seats" data-id="${c.id}">Сохранить</button>
+  <button class="o" data-a="devs" data-id="${c.id}">Телефоны</button><button class="o" data-a="pass" data-id="${c.id}" data-n="${esc(c.name)}" data-c="${esc(c.code)}">Новый пароль</button>
+  <button class="o" data-a="toggle" data-id="${c.id}" data-on="${c.active?1:0}">${c.active?'Отключить':'Включить'}</button><button class="r" data-a="del" data-id="${c.id}" data-n="${esc(c.name)}">Удалить</button></div></div>`).join(''):'<p class="mut" style="margin:0">Компаний пока нет.</p>'}
+async function load(){if(KEY)show(await call('list'))}
+$('loginForm').addEventListener('submit',async e=>{e.preventDefault();KEY=$('key').value.trim();$('lerr').textContent='';const r=await call('list');if(r.ok){try{localStorage.setItem('ptlk.own',KEY)}catch(e){}$('key').value=''}show(r)});
+$('create').onclick=async()=>{$('nerr').textContent='';const name=$('nName').value.trim();if(!name){$('nerr').textContent=ERR.name;return}
+ $('create').disabled=true;const r=await call('create',{name,seats:+$('nSeats').value,login:$('nLogin').value.trim(),note:$('nNote').value.trim()});$('create').disabled=false;
+ if(!r.ok){$('nerr').textContent=ERR[r.error]||r.error;return}show(r);$('nName').value=$('nLogin').value=$('nNote').value='';
+ showNew(creds(name,r.created.code,r.created.login,r.created.password))};
+$('newCopy').onclick=async()=>{try{await navigator.clipboard.writeText($('newText').textContent);$('newCopy').textContent='Скопировано'}catch(e){}};
+$('newWa').onclick=()=>{location.href='https://wa.me/?text='+encodeURIComponent($('newText').textContent)};
+document.addEventListener('click',async e=>{const b=e.target.closest('button[data-a]');if(!b)return;const a=b.dataset.a,id=+b.dataset.id;
+ if(a==='seats'){b.disabled=true;show(await call('update',{id,seats:+$('s'+id).value}))}
+ else if(a==='toggle'){const on=b.dataset.on==='1';if(on&&!await ask('Отключить компанию? Все её телефоны выключатся при выходе в интернет, директор не сможет войти.'))return;show(await call('update',{id,active:!on}))}
+ else if(a==='pass'){if(!await ask('Выдать директору новый пароль? Старый перестанет работать.'))return;const r=await call('update',{id,resetPassword:true});show(r);if(r.ok)showNew(creds(b.dataset.n,b.dataset.c,r.login,r.password))}
+ else if(a==='del'){if(!await ask(`Удалить компанию «${b.dataset.n}» совсем? Все её телефоны выключатся.`))return;show(await call('delete',{id}))}
+ else if(a==='devs'){const r=await call('devices',{id});const el=$('dv'+id);if(!r.ok)return;
+  el.innerHTML=r.devices.length?r.devices.map(d=>`<div class="mut">• ${esc(d.name)} ${d.phone?esc(d.phone):''} — ${plat(d.plat)} ${esc(d.dev)}, ${ST[d.status]||d.status}</div>`).join(''):'<div class="mut">Телефонов нет</div>'}});
+$('refresh').onclick=load;$('logout').onclick=logout;
+load();
+}
+</script>
+</body></html>
