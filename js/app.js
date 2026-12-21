@@ -1,7 +1,7 @@
 // Потолок — экраны приложения
 'use strict';
 const KEY = 'potolok.v2';
-let S = { prices: DEFAULT_PRICES.map(x => ({ ...x })), settings: { currency: '₸', company: '', companyPhone: '', pricesVersion: PRICES_VERSION, hideSums: false, lastBackup: 0 }, estimates: [] };
+let S = { prices: DEFAULT_PRICES.map(x => ({ ...x })), settings: { currency: '₸', company: '', companyPhone: '', pricesVersion: PRICES_VERSION, hideSums: false, lastBackup: 0, theme: 'light', themeV: 1 }, estimates: [] };
 
 // ---------- загрузка и перенос старых данных ----------
 function fixRoom(r) {
@@ -23,7 +23,9 @@ function mergePrices(list) {
 }
 try {
   const raw = localStorage.getItem(KEY);
-  if (raw) { const d = JSON.parse(raw); S = { ...S, ...d, settings: { ...S.settings, ...(d.settings || {}) } }; S.estimates = S.estimates.map(fixEstimate); if ((S.settings.pricesVersion || 1) < PRICES_VERSION) { S.prices = mergePrices(S.prices); S.settings.pricesVersion = PRICES_VERSION; } }
+  if (raw) { const d = JSON.parse(raw); S = { ...S, ...d, settings: { ...S.settings, ...(d.settings || {}) } }; S.estimates = S.estimates.map(fixEstimate); if ((S.settings.pricesVersion || 1) < PRICES_VERSION) { S.prices = mergePrices(S.prices); S.settings.pricesVersion = PRICES_VERSION; }
+    // 3.28: по умолчанию светлое оформление; прежнее «как в телефоне» (оно стояло само) один раз меняем на светлое
+    if (!(d.settings || {}).themeV) { if (!d.settings || !d.settings.theme || d.settings.theme === 'auto') S.settings.theme = 'light'; S.settings.themeV = 1; saveLocal(); } }
   else {
     const old = localStorage.getItem('potolok.v1');
     if (old) { const d = JSON.parse(old); S.prices = mergePrices(d.prices || []); S.settings = { ...S.settings, ...(d.settings || {}) }; S.estimates = (d.estimates || []).map(fixEstimate); saveLocal(); }
@@ -57,9 +59,9 @@ let V3 = { inside: false, night: false, canvasId: null };
 const est = id => S.estimates.find(e => e.id === id);
 // оформление: светлое (синяя шапка) / тёмное (графит и золото) / как в телефоне
 const themeMQ = matchMedia('(prefers-color-scheme: dark)');
-const isDark = () => { const t = S.settings.theme || 'auto'; return t === 'dark' || (t === 'auto' && themeMQ.matches); };
+const isDark = () => { const t = S.settings.theme || 'light'; return t === 'dark' || (t === 'auto' && themeMQ.matches); };
 function applyTheme() { const d = isDark(); document.documentElement.dataset.theme = d ? 'dark' : 'light'; document.querySelector('meta[name=theme-color]')?.setAttribute('content', d ? '#0F1114' : '#1E3F66'); }
-try { themeMQ.addEventListener('change', () => { if ((S.settings.theme || 'auto') === 'auto') render(); }); } catch (e) { }
+try { themeMQ.addEventListener('change', () => { if ((S.settings.theme || 'light') === 'auto') render(); }); } catch (e) { }
 const themeBtn = () => `<button class="ib thm" data-a="theme" aria-label="${isDark() ? 'Светлое оформление' : 'Тёмное оформление'}">${isDark() ? I.sun : I.moon}</button>`;
 function touchEst(e) { e.updated = Date.now(); saveLocal(); }
 function touchConf() { saveLocal(); }
@@ -306,7 +308,7 @@ function priceSheet(item, isNew) {
 // ---------- настройки ----------
 function vSettings() {
   const s = S.settings; hd.innerHTML = HB('Настройки');
-  const th = s.theme || 'auto';
+  const th = s.theme || 'light';
   mn.innerHTML = `<div class="card col" style="gap:8px"><span class="b">Оформление</span><div class="v3bar"><button class="chip ${th === 'light' ? 'on' : ''}" data-a="themeL">${I.sun} Светлое</button><button class="chip ${th === 'dark' ? 'on' : ''}" data-a="themeD">${I.moon} Тёмное</button><button class="chip ${th === 'auto' ? 'on' : ''}" data-a="themeA">Как в телефоне</button></div><span class="sm">«Как в телефоне» — само включает тёмное, когда телефон переходит в ночной режим. Кнопка с луной или солнцем в шапке тоже переключает.</span></div>
   <div class="card col" style="gap:8px"><span class="b">Язык</span><div class="v3bar"><button class="chip ${S.settings.lang === 'kk' ? '' : 'on'}" data-a="langRu">Русский</button><button class="chip ${S.settings.lang === 'kk' ? 'on' : ''}" data-a="langKk">Қазақша</button></div></div>
   <div class="card col" style="gap:10px"><span class="b">Данные для сметы</span>
