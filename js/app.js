@@ -80,11 +80,11 @@ function render() {
   CANV.clear(); cvN = 0; document.querySelector('.bar')?.remove();
   const s = top_(); if (s?.t !== '3d') { photoAbort?.abort(); window.close3D?.(); }
   if (!s) { if (tab === 'est') vEstimates(); else if (tab === 'ex') vExamples(); else vPrices(); }
-  else if (s.t === 'est') vEstimate(s.id); else if (s.t === 'room') vRoom(s.eid, s.rid); else if (s.t === 'plan') vPlan(); else if (s.t === 'ex') vExample(s.i); else if (s.t === 'myex') vMyExample(s.id); else if (s.t === 'exedit') vExEdit(); else if (s.t === 'settings') vSettings(); else if (s.t === '3d') v3D(s.eid, s.rid); else if (s.t === 'apt') vApartment(s.eid); else if (s.t === 'fp') vFoto(s.eid, s.rid); else if (s.t === 'goods') vGoods(s);
+  else if (s.t === 'est') vEstimate(s.id); else if (s.t === 'room') vRoom(s.eid, s.rid); else if (s.t === 'plan') vPlan(); else if (s.t === 'ex') vExample(s.i); else if (s.t === 'myex') vMyExample(s.id); else if (s.t === 'exedit') vExEdit(); else if (s.t === 'settings') vSettings(); else if (s.t === '3d') v3D(s.eid, s.rid); else if (s.t === 'apt') vApartment(s.eid); else if (s.t === 'fp') vRoom(s.eid, s.rid); else if (s.t === 'goods') vGoods(s);
   tabsEl.innerHTML = [['est', 'Сметы', I.calc], ['ex', 'Примеры', I.pics], ['pr', 'Цены', I.tag]].map(([k, t, ic]) => `<button data-tab="${k}" class="${tab === k ? 'on' : ''}">${ic}${t}</button>`).join('');
-  tabsEl.style.display = s && (s.t === 'plan' || s.t === '3d' || s.t === 'fp') ? 'none' : '';
+  tabsEl.style.display = s && (s.t === 'plan' || s.t === '3d') ? 'none' : '';
   document.body.classList.toggle('planmode', !!(s && s.t === 'plan'));
-  document.body.classList.toggle('mode3d', !!(s && s.t === '3d')); document.body.classList.toggle('fpmode', !!(s && s.t === 'fp'));
+  document.body.classList.toggle('mode3d', !!(s && s.t === '3d'));
   document.body.classList.toggle('hashero', !!(s && (s.t === 'est' || s.t === 'room')));
   requestAnimationFrame(paintCanvases);
   if (s?.t === 'est') requestAnimationFrame(() => { const c = document.getElementById('aptThumb'), e = est(s.id); if (c && e) drawApartmentThumb(c, e.rooms, PXC()); });
@@ -186,7 +186,7 @@ function vRoom(eid, rid) {
   const ri = e.rooms.indexOf(r), nlr = (r.lights || []).length;
   mn.innerHTML = `<div class="hero"><span class="hov">${esc(e.client || 'Проект')} · помещение ${ri + 1} из ${e.rooms.length}</span><span class="hl">Стоимость помещения</span><span class="hsum">${sumS(Calc.roomTotal(r, PXC()))}</span><div class="hst">${hs ? `<span>${I.ruler}S ${num(R.area(r))} м²</span><span>P ${num(R.perimeter(r))} м</span>` : ''}${nlr ? `<span>${I.bulb}${nlr} шт</span>` : ''}</div></div>
   <div class="roompic tap" data-a="openPlan">${roomCanvas(r)}${hs ? `<span class="sp">S = ${num(R.area(r))} м² · P = ${num(R.perimeter(r))} м</span>` : ''}</div>
-  ${hs ? '<p class="sm" style="margin:0">Нажмите на чертёж, чтобы изменить стены, софиты, треки и подшторник.</p><button class="btn" data-a="open3d">Посмотреть в 3D</button><button class="btn" data-a="openFoto">' + I.camera + 'Потолок на фото клиента</button>' : (r.manual || r.length ? `<p class="sm" style="margin:0">${r.shape.length || !(r.quantities && Object.keys(r.quantities).length) ? 'Комната ещё не начерчена. Нарисуйте стены и углы, затем впишите замеры.' : 'Эта комната посчитана в старой версии без чертежа. Цифры сохранены. Чтобы перейти на чертёж, нарисуйте комнату.'}</p><button class="btn p" data-a="openPlan">Нарисовать комнату</button>` : '')}
+  ${hs ? '<p class="sm" style="margin:0">Нажмите на чертёж, чтобы изменить стены, софиты, треки и подшторник.</p><button class="btn" data-a="open3d">Посмотреть в 3D</button>' : (r.manual || r.length ? `<p class="sm" style="margin:0">${r.shape.length || !(r.quantities && Object.keys(r.quantities).length) ? 'Комната ещё не начерчена. Нарисуйте стены и углы, затем впишите замеры.' : 'Эта комната посчитана в старой версии без чертежа. Цифры сохранены. Чтобы перейти на чертёж, нарисуйте комнату.'}</p><button class="btn p" data-a="openPlan">Нарисовать комнату</button>` : '')}
   <label class="fld">Название помещения<input class="in" data-rf="name" value="${esc(r.name)}"></label>
   <label class="fld">Высота потолка, м<input class="in" id="roomH" inputmode="decimal" placeholder="2,70" value="${r.height ? numTxt(r.height) : ''}"><span class="sm" id="roomHh">По ней строится 3D. Пусто — 2,7 м. Можно в см: 270</span></label>
   <label class="fld">Полотно<span class="selwrap"><select data-sel="canvasId">${opt(cats('CANVAS'), r.canvasId)}</select></span></label>
@@ -325,6 +325,10 @@ function vSettings() {
 }
 // фото из IndexedDB (свои примеры, фото светильников) — внутри файла копии, base64
 const blobToData = b => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => no(r.error); r.readAsDataURL(b); });
+// 3.32: функция «Потолок на фото клиента» убрана (просьба Босса). Уже сделанные фото (r.fp) остаются в проекте и в копии;
+// при удалении проекта или комнаты их файл тоже удаляется, если больше нигде не нужен.
+const fpUsed = id => S.estimates.some(x => x.rooms.some(q => q.fp && q.fp.ph === id));
+const fpForget = rooms => (rooms || []).forEach(r => { const id = r.fp && r.fp.ph; if (id && !fpUsed(id)) PhotoDB.del(id).catch(() => { }); });
 const photoIds = d => [...new Set([...(d.myExamples || []).flatMap(m => m.photos || []), ...Object.values((d.settings || {}).itemPhotos || {}), ...(d.estimates || []).flatMap(e => (e.rooms || []).map(r => r.fp && r.fp.ph).filter(Boolean))])];
 async function doBackup() {
   toast('Готовлю файл…');
@@ -415,7 +419,6 @@ document.addEventListener('click', ev => {
   else if (a === 'pdfFirm') sharePdf(e, false);
   else if (a === 'pdfClient') sharePdf(e, true);
   else if (a.startsWith('apt')) aptAction(a);
-  else if (a === 'openFoto') { FP = null; push({ t: 'fp', eid: e.id, rid: r.id }); }
   else if (a === 'open3d') { V3.canvasId = null; push({ t: '3d', eid: e.id, rid: r.id }); }
   else if (a === 'v3in') { V3.inside = !V3.inside; render(); }
   else if (a === 'v3night') { V3.night = !V3.night; render(); }
