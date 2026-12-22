@@ -1,6 +1,7 @@
 // Потолок — экраны приложения
 'use strict';
 const KEY = 'potolok.v2';
+let saveWarned = false;
 let S = { prices: DEFAULT_PRICES.map(x => ({ ...x })), settings: { currency: '₸', company: '', companyPhone: '', pricesVersion: PRICES_VERSION, hideSums: false, lastBackup: 0, theme: 'light', themeV: 1 }, estimates: [] };
 
 // ---------- загрузка и перенос старых данных ----------
@@ -23,14 +24,18 @@ function mergePrices(list) {
 }
 try {
   const raw = localStorage.getItem(KEY);
-  if (raw) { const d = JSON.parse(raw); S = { ...S, ...d, settings: { ...S.settings, ...(d.settings || {}) } }; S.estimates = S.estimates.map(fixEstimate); if ((S.settings.pricesVersion || 1) < PRICES_VERSION) { S.prices = mergePrices(S.prices); S.settings.pricesVersion = PRICES_VERSION; }
+  if (raw) { const d = JSON.parse(raw); if (!d || typeof d !== 'object') throw new Error('bad'); S = { ...S, ...d, settings: { ...S.settings, ...(d.settings || {}) } }; S.estimates = (Array.isArray(S.estimates) ? S.estimates : []).map(fixEstimate); if ((S.settings.pricesVersion || 1) < PRICES_VERSION) { S.prices = mergePrices(S.prices); S.settings.pricesVersion = PRICES_VERSION; }
     // 3.28: по умолчанию светлое оформление; прежнее «как в телефоне» (оно стояло само) один раз меняем на светлое
     if (!(d.settings || {}).themeV) { if (!d.settings || !d.settings.theme || d.settings.theme === 'auto') S.settings.theme = 'light'; S.settings.themeV = 1; saveLocal(); } }
   else {
     const old = localStorage.getItem('potolok.v1');
     if (old) { const d = JSON.parse(old); S.prices = mergePrices(d.prices || []); S.settings = { ...S.settings, ...(d.settings || {}) }; S.estimates = (d.estimates || []).map(fixEstimate); saveLocal(); }
   }
-} catch (e) { console.warn(e); }
+} catch (e) {
+  console.warn(e);
+  // 3.33: данные не прочитались — не затираем их, а откладываем в отдельную копию
+  try { const raw = localStorage.getItem(KEY); if (raw) { localStorage.removeItem(KEY); localStorage.setItem(KEY + '.bad', raw); S.settings.demoShown = true; setTimeout(() => sheet(`<h3>Не получилось прочитать данные</h3><p class="sm" style="margin:0">Приложение открылось пустым. Прежние данные не удалены: они отложены на этом телефоне. Если у вас есть файл копии, загрузите его в Настройках или напишите продавцу приложения.</p><button class="btn p" data-s="x">Понятно</button>`, (k, close) => close()), 600); } } catch (_) { }
+}
 // демо-проект «Квартира, пример» (как Demo.kt в Android): только при первом открытии, после удаления не возвращается
 const DEMO_ID = 'demo-kvartira';
 function demoEstimate() {
@@ -47,7 +52,11 @@ function demoEstimate() {
   return fixEstimate({ id: DEMO_ID, client: 'Квартира, пример', phone: '+7 (701) 000-00-00', address: 'Астана, пример', rooms: [hall, bed, kit] });
 }
 if (!S.settings.demoShown) { if (!S.estimates.length) S.estimates.push(demoEstimate()); S.settings.demoShown = true; saveLocal(); }
-function saveLocal() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast('Не удалось сохранить: память телефона заполнена'); } }
+function saveLocal() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {
+  if (saveWarned) return toast('Не удалось сохранить: память телефона заполнена');
+  saveWarned = true; setTimeout(() => sheet(`<h3>Изменения не сохраняются</h3><p class="sm" style="margin:0">Память, которую телефон даёт приложению, заполнена. Откройте Настройки → «Сохранить всё в файл», затем удалите ненужные проекты или магазины с большим каталогом.</p><button class="btn p" data-s="x">Понятно</button>`, (k, close) => close()), 0);
+} }
+try { navigator.storage?.persist?.().catch(() => { }); } catch (e) { } // просим Safari не очищать проекты
 
 // ---------- навигация ----------
 let tab = 'est', folder = 'wait', stack = [];
@@ -111,7 +120,8 @@ function newProjectSheet() {
   <label class="fld">Имя клиента<input class="in" id="npC" autocomplete="off"></label><label class="fld">Телефон<input class="in phone" id="npP" type="tel" inputmode="tel" placeholder="+7 (7__) ___-__-__"></label><label class="fld">Адрес объекта<input class="in" id="npA"></label>
   <button class="btn p" data-s="ok">Создать</button><button class="btn t" data-s="x">Отмена</button>`, (k, close, m) => {
     if (k === 'x') return close();
-    const e = fixEstimate({ id: uid(), client: m.querySelector('#npC').value.trim(), phone: phoneDigits(m.querySelector('#npP').value, true) ? m.querySelector('#npP').value.trim() : '', address: m.querySelector('#npA').value.trim(), status: folder, created: Date.now() });
+    const e = fixEstimate({ id: uid(), client: m.querySelector('#npC').value.trim(), phone: phoneDigits(m.querySelector('#npP').value, true) ? m.querySelector('#npP').value.trim() : '', address: m.querySelector('#npA').value.trim(), status: 'wait', created: Date.now() });
+    folder = 'wait'; try { sessionStorage.setItem('pt.folder', folder); } catch (_) { }
     S.estimates.unshift(e); touchEst(e); close(); push({ t: 'est', id: e.id });
   });
 }
@@ -143,7 +153,7 @@ function vEstimate(id) {
   <div class="card col" style="gap:8px"><span class="b ttl">${I.cal}Монтаж</span><input class="in" type="datetime-local" data-mount value="${e.mountAt ? toLocalInput(e.mountAt) : ''}">${e.mountAt ? '' : '<span class="sm">Дата не назначена</span>'}</div>
   <div class="card col" style="gap:6px"><span class="b">Оплата клиента</span>
     ${(e.payments || []).length ? e.payments.map((p, i) => `<div class="ln"><span class="f1">${esc(p.note || 'Оплата')} <span class="sm">${dateTime(p.at)}</span></span>${sumS(p.amount)}<button class="more" data-delpay="${i}" aria-label="Удалить оплату">✕</button></div>`).join('') : '<span class="sm">Оплат пока нет</span>'}
-    <div class="row"><span class="f1">Остаток</span><b>${sumS(Math.max(0, tot - paid))}</b></div>
+    <div class="row"><span class="f1">${tot - paid >= 0 ? 'Остаток' : 'Переплата'}</span><b>${sumS(Math.abs(tot - paid))}</b></div>
     <button class="btn t" data-a="addPay">${paid ? 'Добавить оплату' : 'Внести аванс'}</button></div>
   ${projectShopCard(e)}
   ${e.rooms.length ? `<button class="btn o" data-a="pdfFirm">Замеры для фирмы (PDF)</button><button class="btn o" data-a="pdfClient">Проект для клиента (PDF)</button><span class="sm">Для фирмы — только размеры полотна, без клиента и цен. Для клиента — весь проект без цен.</span>` : ''}
@@ -291,10 +301,10 @@ function priceSheet(item, isNew) {
     ${x.category === 'LIGHT' ? `<span class="sm">Как рисовать на чертеже</span>${lc(LOOKS_LIGHT, x.look)}` : ''}
     <button class="btn p" data-s="save">Сохранить</button>${isNew ? '' : '<button class="btn r" data-s="del">Удалить позицию</button>'}<button class="btn t" data-s="x">Отмена</button>`;
   };
-  const grab = m => { x.name = m.querySelector('#pn').value; x.price = parseNum(m.querySelector('#pp').value) || 0; const pm = m.querySelector('#pm'); if (pm) x.perMeter = pm.checked; const u = m.querySelector('#pu').value.trim(); x.unitName = u && u !== unitOf({ ...x, unitName: '' }) ? u : ''; };
+  const grab = m => { const u0 = unitOf({ ...x, unitName: '' }); x.name = m.querySelector('#pn').value; x.price = parseNum(m.querySelector('#pp').value) || 0; const pm = m.querySelector('#pm'); if (pm) x.perMeter = pm.checked; const u = m.querySelector('#pu').value.trim(); x.unitName = u && u !== u0 && u !== unitOf({ ...x, unitName: '' }) ? u : ''; };
   const m = sheet(body(), (k, close, m) => {
     grab(m);
-    if (k.startsWith('look:')) { x.look = k.slice(5); if (x.look === 'LIGHT_LINE' || x.look === 'TRACK' || x.look === 'TRACK_SURFACE') x.perMeter = true; m.firstChild.innerHTML = body(); }
+    if (k.startsWith('look:')) { const was = Tracks.isTrack(x); x.look = k.slice(5); if (Tracks.isTrack(x)) x.perMeter = true; else if (was) x.perMeter = false; m.firstChild.innerHTML = body(); }
     else if (k.startsWith('col:')) { x.color = k.slice(4); m.firstChild.innerHTML = body(); }
     else if (k.startsWith('put:')) { const v = k.slice(4); x.offPlan = v === 'off'; if (v === 'point') { x.perMeter = false; if (x.category === 'EXTRA') x.look = 'POINT'; else if (Tracks.fromTracks(x)) x.look = 'SPOT'; } if (v === 'line') { x.category = 'LIGHT'; x.look = 'LIGHT_LINE'; x.perMeter = true; } if (v === 'off' && x.category === 'EXTRA' && x.look === 'POINT') x.look = 'NONE'; m.firstChild.innerHTML = body(); }
     else if (k === 'x') close();
@@ -342,11 +352,19 @@ async function doBackup() {
   } catch (e) { if (e.name !== 'AbortError') toast('Не удалось сохранить файл'); }
 }
 async function putPhotos(d, ids) { let n = 0; for (const id of ids) { const u = (d.photos || {})[id]; if (!u) continue; try { await PhotoDB.put(id, await (await fetch(u)).blob()); n++; } catch (e) { } } return n; }
+// 3.33: копия из Android — цвета там числами, фото отдельным списком без типа
+function fromAndroid(d) {
+  if (!d || !Array.isArray(d.estimates) || d.potolok || !('photoData' in d)) return d;
+  const col = p => typeof p.color === 'number' ? { ...p, color: '#' + (p.color & 0xFFFFFF).toString(16).padStart(6, '0') } : p;
+  const photos = {}; Object.entries(d.photoData || {}).forEach(([k, v]) => { photos[k] = 'data:image/jpeg;base64,' + v; });
+  const { photoData, ...rest } = d;
+  return { ...rest, prices: (d.prices || []).map(col), estimates: d.estimates.map(e => ({ ...e, shopItems: (e.shopItems || []).map(col) })), photos };
+}
 function restoreFrom(file) {
   const fr = new FileReader();
   fr.onload = () => {
     try {
-      const d = JSON.parse(fr.result); if (!Array.isArray(d.estimates)) throw 0;
+      const d = fromAndroid(JSON.parse(fr.result)); if (!Array.isArray(d.estimates)) throw 0;
       const np = Object.keys(d.photos || {}).length;
       sheet(`<h3>Загрузить из файла?</h3><p class="sm" style="margin:0">В файле проектов: ${d.estimates.length}${(d.shops || []).length ? `, магазинов: ${d.shops.length}` : ''}${np ? `, фото: ${np}` : ''}.</p><p class="sm" style="margin:0">«Заменить всё» — в телефоне будет ровно то, что в файле: проекты, цены, магазины, настройки, свои примеры. «Добавить к моим» — ваши данные останутся, из файла добавится то, чего у вас нет.</p><button class="btn p" data-s="rep">Заменить всё</button><button class="btn t" data-s="add">Добавить к моим</button><button class="btn t" data-s="x">Отмена</button>`, async (k, close) => {
         close(); if (k === 'x') return;
@@ -400,7 +418,7 @@ document.addEventListener('click', ev => {
   if ((el = t.closest('[data-delpay]'))) { const i = +el.dataset.delpay; return confirmS('Удалить оплату?', '', 'Да', () => { e.payments.splice(i, 1); touchEst(e); render(); }); }
   if ((el = t.closest('[data-dq]'))) { const id = el.dataset.dq; r.quantities[id] = Math.max(0, (r.quantities[id] || 0) + (+el.dataset.d)); touchEst(e); const y = scrollY; render(); scrollTo(0, y); return; }
   if (!(el = t.closest('[data-a]'))) return; const a = el.dataset.a;
-  if (a === 'back') back();
+  if (a === 'back') { if (top_()?.t === 'plan') peLeave(); else back(); }
   else if (a === 'settings') push({ t: 'settings' });
   else if (a === 'newEst') newProjectSheet();
   else if (a === 'status') sheet(`<h3>Папка проекта</h3>${FOLDERS.map(([k, tt]) => `<div class="ch ${(e.status || 'wait') === k ? 'on' : ''}" data-s="${k}"><span class="rad"></span>${tt}</div>`).join('')}`, (k, close) => { e.status = k; folder = k; touchEst(e); close(); render(); });
@@ -425,7 +443,7 @@ document.addEventListener('click', ev => {
   else if (a === 'v3q') q3Sheet();
   else if (a === 'v3photo') photoRender();
   else if (a === 'v3canvas') sheet(`<h3>Полотно для просмотра</h3>${PXC().filter(p => p.category === 'CANVAS').map(p => `<div class="ch ${(V3.canvasId || r.canvasId) === p.id ? 'on' : ''}" data-s="${esc(p.id)}"><span class="rad"></span>${esc(shortName(p.name))}</div>`).join('')}<p class="sm">Меняется только картинка, расчёт комнаты остаётся прежним.</p>`, (k, close) => { V3.canvasId = k; close(); render(); });
-  else if (a === 'copyRoom') { const c = JSON.parse(JSON.stringify(r)); c.id = uid(); c.name = r.name + ' (копия)'; e.rooms.push(c); touchEst(e); back(); }
+  else if (a === 'copyRoom') { const c = JSON.parse(JSON.stringify(r)); c.id = uid(); c.name = r.name + tr(' (копия)'); c.planPlaced = false; c.planX = 0; c.planY = 0; e.rooms.push(c); touchEst(e); back(); }
   else if (a === 'delRoom') confirmS('Удалить помещение?', '', 'Да', () => { e.rooms = e.rooms.filter(x => x.id !== r.id); touchEst(e); fpForget([r]); back(); });
   else if (a === 'resetPr') confirmS('Вернуть цены по умолчанию?', 'Все ваши изменения в прайсе будут заменены стандартными ценами. Проекты останутся.', 'Сбросить', () => { S.prices = DEFAULT_PRICES.map(x => ({ ...x })); touchConf(); render(); });
   else if (a === 'backup') doBackup();

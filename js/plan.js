@@ -204,7 +204,7 @@ function openPlan(eid, rid, mode = 0) {
     op: Array.isArray(room.openings) ? room.openings.map(o => ({ ...o })) : null, selOp: -1, opType: 'window',
     mode, selWall: -1, selCorner: -1, newCorner: -1, selLight: -1, selByTap: false, selTrack: -1, preview: null, allRulers: false,
     lightType: null, trackType: null, lampType: null, curtainType: null, history: [], view: { k: 1, dx: 0, dy: 0 }, frozen: null, hint: '',
-    room0: room,
+    room0: room, dirs: null,
   };
   const lampDef = PXC().find(p => p.look === 'CUP'); PE.lampType = lampDef ? lampDef.id : null;
   push({ t: 'plan', eid, rid });
@@ -233,16 +233,29 @@ function peSplitAt(i) {
   w.splice(i + 1, 0, w[i]); if (c[i]) c[i] = { ...c[i], length: null }; c.splice(i + 1, 0, c[i]); l[i] = null; l.splice(i + 1, 0, null);
   const np = Geo.splitWall(PE.pts, i), sp = Geo.wall(np, i);
   const op = PE.op && PE.op.map(o => o.wall > i ? { ...o, wall: o.wall + 1 } : o.wall === i && o.u > sp ? { ...o, wall: i + 1, u: Geo.round(o.u - sp, 0.001) } : o);
-  peSet({ pts: np, wp: w, wc: c, wl: l, op }); PE.newCorner = i + 1; PE.selWall = -1; peRender();
+  PE.dirs = null; peSet({ pts: np, wp: w, wc: c, wl: l, op }); PE.newCorner = i + 1; PE.selWall = -1; peRender();
 }
 function peSetLen(i, v) {
   const typed = fixN(PE.pts.length, PE.wl), l = typed.slice(); l[i] = Geo.round(v, 0.001);
   const fixed = Geo.lens(PE.pts, typed).map((x, k) => k === i ? null : x);
-  const [np, nl, nk] = Tracks.setWallKeep(PE.pts, PE.lt, PE.tr, i, v, fixed);
-  peSet({ pts: np, lt: nl, tr: nk, wl: l });
+  const dirs = peDirs(l), [np, nl, nk] = Tracks.setWallKeep(PE.pts, PE.lt, PE.tr, i, v, fixed), sq = peSquare(np, l, dirs);
+  peSet({ pts: sq || np, lt: nl, tr: nk, wl: l });
+}
+// 3.33: как шли стены до правки длин. Пока длины вписывают по одной, рисунок временно перекашивается — направления помним
+function peDirs(l) {
+  const n = PE.pts.length, d = Geo.dirs(PE.pts); if (d) return PE.dirs = d;
+  if (PE.dirs && PE.dirs.length === n) return PE.dirs;
+  const w = Geo.dirs(PE.pts, 40); if (!w || l.some(v => v == null)) return null;
+  const s = k => l.reduce((a, v, i) => a + (w[i] === k ? v : w[i] === k + 2 ? -v : 0), 0); return Math.abs(s(0)) <= 0.05 && Math.abs(s(1)) <= 0.05 ? w : null;
+}
+// вписаны длины всех стен — углы ставим прямыми, чтобы площадь была верной (сами длины не меняются)
+function peSquare(np, l, dirs) {
+  if (!dirs || l.some(v => v == null)) return null; const q = Geo.squareFit(l, dirs); if (!q) return null;
+  const c = p => P(avg(p.map(o => o.x)), avg(p.map(o => o.y))), a = c(np), b = c(q); return q.map(o => P(o.x + a.x - b.x, o.y + a.y - b.y));
 }
 function peAligned() {
-  const typed = fixN(PE.pts.length, PE.wl); let sc = [Geo.straighten(PE.pts), PE.lt, PE.tr]; const done = typed.map(() => null);
+  const typed = fixN(PE.pts.length, PE.wl), sq = peSquare(PE.pts, typed, peDirs(typed)); if (sq) return Tracks.normalizeScene(sq, PE.lt, PE.tr);
+  let sc = [Geo.straighten(PE.pts), PE.lt, PE.tr]; const done = typed.map(() => null);
   typed.forEach((v, i) => { if (v != null) { sc = Tracks.setWallKeep(sc[0], sc[1], sc[2], i, v, done); done[i] = v; } });
   return sc;
 }
@@ -355,7 +368,7 @@ function peOverlay() {
   }
   if (!PE.drawing && pts.length >= 3 && PE.newCorner < 0) html += `<div class="stat">S (площадь) = ${num(Geo.round(Geo.area(pts)))} м²<br>P (периметр) = ${num(Geo.round(Geo.lens(pts, PE.wl).reduce((a, b) => a + b, 0)))} м</div>`;
   if (PE.newCorner >= 0) html += `<div class="hintb">Тяните жёлтый угол пальцем</div>`;
-  if (!PE.drawing && pts.length >= 3) { const al = Geo.straighten(pts); if (al.some((q, i) => Math.abs(q.x - pts[i].x) > 1e-6 || Math.abs(q.y - pts[i].y) > 1e-6)) html += `<button class="alignb" data-pa="align">Выровнять рисунок</button>`; }
+  if (!PE.drawing && pts.length >= 3) { const al = peAligned()[0]; if (al.some((q, i) => Math.abs(q.x - pts[i].x) > 0.002 || Math.abs(q.y - pts[i].y) > 0.002)) html += `<button class="alignb" data-pa="align">Выровнять рисунок</button>`; }
   if (PE.drawing) html += `<div class="hintb">${pts.length ? 'Нажимайте по углам комнаты по порядку' : 'Нажмите, где первый угол комнаты'}</div>`;
   o.innerHTML = html;
 }
@@ -425,9 +438,14 @@ function peControls() {
 }
 
 // ---------- действия ----------
+// чертёж не замкнут — перед выходом спросить, иначе нарисованное пропадёт
+function peLeave() {
+  if (!PE || !PE.drawing || !PE.pts.length) return back();
+  confirmS('Выйти без сохранения?', 'Комната не замкнута, нарисованные стены пропадут.', 'Да', back);
+}
 function planAction(a, el) {
   const pts = PE.pts;
-  if (a === 'done') { if (PE.drawing && pts.length >= 3) { toast('Сначала замкните комнату'); return; } back(); return; }
+  if (a === 'done') { if (PE.drawing && pts.length >= 3) { toast('Сначала замкните комнату'); return; } peLeave(); return; }
   if (a === 'undo') return peUndo();
   if (a === 'dropPt') { PE.pts = pts.slice(0, -1); return peRender(); }
   if (a === 'closeShape') return peClose();
@@ -462,8 +480,8 @@ function planAction(a, el) {
 }
 // поменять проём: ширина не больше стены, проём целиком на стене
 function opFix(pts, o) {
-  const n = pts.length, len = Geo.wall(pts, o.wall), w = clamp(o.w, 0.3, Math.max(0.3, len - 0.04)), h = clamp(o.h, 0.3, 2.7);
-  return { ...o, w: Geo.round(w, 0.001), h: Geo.round(h, 0.001), u: Geo.round(clamp(o.u, w / 2, Math.max(w / 2, len - w / 2)), 0.001), v: o.kind === 'window' ? Geo.round(clamp(o.v ?? 0.85, 0, 2.6 - Math.min(h, 2.3)), 0.001) : 0 };
+  const n = pts.length, len = Geo.wall(pts, o.wall), H = Math.max(2.7, R.ceilH(peRoom() || {})), w = clamp(o.w, 0.3, Math.max(0.3, len - 0.04)), h = clamp(o.h, 0.3, H);
+  return { ...o, w: Geo.round(w, 0.001), h: Geo.round(h, 0.001), u: Geo.round(clamp(o.u, w / 2, Math.max(w / 2, len - w / 2)), 0.001), v: o.kind === 'window' ? Geo.round(clamp(o.v ?? 0.85, 0, Math.max(0, H - 0.1 - Math.min(h, H - 0.4))), 0.001) : 0 };
 }
 function opSet(k, patch) { if (!PE.op || !PE.op[k]) return; const op = PE.op.slice(); op[k] = opFix(PE.pts, { ...op[k], ...patch }); peSet({ op }); }
 function opHit(t, o, tol = 18) { let best = -1, bd = tol; (PE.op || []).forEach((op, k) => { const q = opGeo(PE.pts, op); if (!q) return; const d = distToSeg(o, t.px(q.p0), t.px(q.p1)); if (d < bd) { bd = d; best = k; } }); return best; }
@@ -481,6 +499,7 @@ function opTap(t, o, q) {
 }
 function peClose() {
   const p = PE.pts; if (p.length < 4) return;
+  if (Geo.selfCross(p)) return toast('Стены пересекаются. Уберите лишнюю точку и нарисуйте по порядку.');
   PE.drawing = false; const np = Geo.normalize(p); PE.view = { k: 1, dx: 0, dy: 0 };
   const lt = peCloseLights(np); PE.pts = np; PE.wp = []; PE.wc = []; PE.wl = []; PE.lt = lt; PE.tr = []; PE.op = null; PE.selOp = -1;
   peSet({}, false);
@@ -602,6 +621,7 @@ function planTap(cv, o) {
     if (p.length >= 4) { const f = t.px(p[0]); if (hyp(f.x - o.x, f.y - o.y) < 28) return peClose(); }
     if (p.length) { const last = p[p.length - 1]; if (Math.abs(m.x - last.x) < 0.3) m.x = last.x; if (Math.abs(m.y - last.y) < 0.3) m.y = last.y; }
     if (m.x < 0 || m.y < 0) return;
+    if (p.length && hyp(m.x - p[p.length - 1].x, m.y - p[p.length - 1].y) < 0.05) return; // второй раз в ту же точку
     PE.pts = p.concat([m]); return peRender();
   }
   const t = peTf(cv), md = PE.mode, q = t.m(o);
@@ -660,12 +680,15 @@ function dragMove(cv, g, o) {
   if (g.kind === 'light') {
     let m = t.m(o); m = P(Geo.round(m.x), Geo.round(m.y)); const sn = 10 / t.scale;
     PE.lt.forEach((l, k) => { if (k !== g.li) { if (Math.abs(m.x - l.x) < sn) m.x = l.x; if (Math.abs(m.y - l.y) < sn) m.y = l.y; } });
-    PE.lt[g.li] = { ...PE.lt[g.li], x: m.x, y: m.y }; return drawPlan(cv);
+    if (Lights.inside(p, m) || !Lights.inside(p, PE.lt[g.li])) PE.lt[g.li] = { ...PE.lt[g.li], x: m.x, y: m.y }; // за стену не выходит
+    return drawPlan(cv);
   }
   if (g.kind === 'corner') {
     let m = t.m(o); m = P(Geo.round(m.x), Geo.round(m.y)); const sn = 12 / t.scale, n = p.length;
     for (const k of [(g.idx - 1 + n) % n, (g.idx + 1) % n]) { if (Math.abs(m.x - p[k].x) < sn) m.x = p[k].x; if (Math.abs(m.y - p[k].y) < sn) m.y = p[k].y; }
-    PE.pts[g.idx] = m; return drawPlan(cv);
+    // стена через стену не проходит, угол не ложится на соседний
+    const cand = p.slice(); cand[g.idx] = m; if ((Geo.selfCross(cand) || Geo.wall(cand, g.idx) < 0.05 || Geo.wall(cand, (g.idx - 1 + n) % n) < 0.05) && !Geo.selfCross(p)) return;
+    PE.pts[g.idx] = m; PE.dirs = null; return drawPlan(cv);
   }
 }
 function dragEnd(g) {

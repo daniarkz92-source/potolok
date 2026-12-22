@@ -43,7 +43,7 @@ input.in:focus{border-color:var(--pri)}
 .dot{width:20px;height:20px;border-radius:5px;flex:none;box-shadow:inset 0 0 0 1px rgba(0,0,0,.18)}
 .qty{display:flex;align-items:center;gap:4px}.qty b{width:30px;text-align:center;font-size:18px}
 .qb{width:44px;height:44px;border-radius:50%;border:0;background:var(--pric);color:var(--pri);font-size:24px;font-weight:700;cursor:pointer;line-height:1}
-.qm{width:96px}
+input.in.qm{width:96px;flex:none}
 .tot{background:var(--pri);color:#fff;border-radius:18px;padding:16px}
 .tot .big{font-size:clamp(26px,8vw,34px);font-weight:800;white-space:nowrap}
 .tot .row{justify-content:space-between}

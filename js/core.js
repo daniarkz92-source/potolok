@@ -113,6 +113,45 @@ const Geo = {
     return hyp(p1.x - near.x, p1.y - near.y) <= hyp(p2.x - near.x, p2.y - near.y) ? p1 : p2;
   },
   normalize(p) { if (!p.length) return p; const mx = Math.min(...p.map(q => q.x)), my = Math.min(...p.map(q => q.y)); return p.map(q => P(Geo.round(q.x - mx, 0.001), Geo.round(q.y - my, 0.001))); },
+  // стены пересекаются (контур «восьмёркой») — площадь такого рисунка неверна
+  selfCross(p) {
+    const n = p.length; if (n < 4) return false;
+    const cr = (o, a, b) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
+    for (let i = 0; i < n; i++) for (let k = i + 2; k < n; k++) {
+      if (i === 0 && k === n - 1) continue;
+      const a = p[i], b = p[i + 1], c = p[k], d = p[(k + 1) % n], d1 = cr(c, d, a), d2 = cr(c, d, b), d3 = cr(a, b, c), d4 = cr(a, b, d);
+      if (((d1 > 1e-9 && d2 < -1e-9) || (d1 < -1e-9 && d2 > 1e-9)) && ((d3 > 1e-9 && d4 < -1e-9) || (d3 < -1e-9 && d4 > 1e-9))) return true;
+    }
+    return false;
+  },
+  // направления стен по осям (0 — вправо, 1 — вниз, 2 — влево, 3 — вверх); null — есть косая стена (дальше tolDeg от оси)
+  dirs(p, tolDeg = 15) {
+    const n = p.length; if (n < 4) return null; const out = [];
+    for (let i = 0; i < n; i++) {
+      const a = p[i], b = p[(i + 1) % n], g = Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI, k = Math.round(g / 90);
+      if (Math.abs(g - k * 90) > tolDeg) return null; out.push(((k % 4) + 4) % 4);
+    }
+    return out.some((k, i) => (out[(i + 1) % n] - k + 4) % 4 === 2) ? null : out;
+  },
+  /**
+   * Комната с прямыми углами по вписанным длинам: длины точно как у мастера, углы — как можно ближе к 90°.
+   * Если замеры не сходятся (стены чуть косые) — невязка делится между углами поровну. null — не получается (больше 15°).
+   */
+  squareFit(lens, dirs) {
+    const n = lens.length, d = lens.map(() => 0), th = i => dirs[i] * Math.PI / 2 + d[i];
+    for (let it = 0; it < 30; it++) {
+      let rx = 0, ry = 0, a = 0, b = 0, c = 0;
+      for (let i = 0; i < n; i++) { const co = Math.cos(th(i)) * lens[i], si = Math.sin(th(i)) * lens[i]; rx += co; ry += si; a += si * si; b -= si * co; c += co * co; }
+      if (hyp(rx, ry) < 1e-7) break;
+      const det = a * c - b * b; if (Math.abs(det) < 1e-9) return null;
+      const lx = -(c * rx - b * ry) / det, ly = -(a * ry - b * rx) / det;
+      for (let i = 0; i < n; i++) { const t = th(i); d[i] += lens[i] * (-Math.sin(t) * lx + Math.cos(t) * ly); }
+      if (d.some(v => Math.abs(v) > 0.262)) return null;
+    }
+    const out = []; let x = 0, y = 0; for (let i = 0; i < n; i++) { out.push(P(x, y)); x += Math.cos(th(i)) * lens[i]; y += Math.sin(th(i)) * lens[i]; }
+    if (hyp(x, y) > 0.002) return null;
+    const q = Geo.normalize(out); return Geo.selfCross(q) || Geo.area(q) < 0.1 ? null : q;
+  },
   splitWall(p, i) { const a = p[i], b = p[(i + 1) % p.length]; const m = P(Geo.round((a.x + b.x) / 2), Geo.round((a.y + b.y) / 2)); const q = p.slice(); q.splice(i + 1, 0, m); return q; },
   rect: (l, w) => [P(0, 0), P(l, 0), P(l, w), P(0, w)],
   bounds(p) { if (!p.length) return [0, 0]; const xs = p.map(q => q.x), ys = p.map(q => q.y); return [Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)]; },
@@ -376,13 +415,19 @@ const R = {
   perimeter(r) { return R.hasShape(r) ? Geo.round(r.shape.reduce((s, _, i) => s + R.wallLen(r, i), 0)) : r.manual ? +r.manualPerimeter || 0 : 2 * ((+r.length || 0) + (+r.width || 0)); },
   qty(r, p) {
     if (R.hasShape(r) && Lights.placeable(p)) return r.lights.filter(l => l.id === p.id).length;
+    // «Не на чертёж»: пока такого трека на чертеже нет, считаем вписанное количество
+    if (p.offPlan && !r.tracks.some(t => t.trackId === p.id || t.lampId === p.id)) return r.quantities[p.id] || 0;
     if (R.hasShape(r) && Tracks.isTrack(p) && (p.look !== 'LIGHT_LINE' || r.tracks.some(t => t.trackId === p.id))) return Tracks.trackMeters(r, p.id);
     if (R.hasShape(r) && Tracks.isLamp(p)) return Tracks.lampCount(r, p.id);
     return r.quantities[p.id] || 0;
   },
 };
 const Calc = {
-  line(name, p, q, unit) { return { name, qty: q, unit, price: p.price, id: p.id, sum: q * p.price }; },
+  // товар магазина, который продаётся кусками по N м, считаем целыми штуками (как в Android)
+  line(name, p, q, unit) {
+    if (p.piece > 0 && q > 0) { const n = Math.ceil(q / p.piece - 1e-6), pr = p.price * p.piece; return { name, qty: n, unit: 'шт', price: pr, id: p.id, sum: n * pr }; }
+    return { name, qty: q, unit, price: p.price, id: p.id, sum: q * p.price };
+  },
   profileMeters(r, prices) {
     if (!R.hasShape(r)) { const p = prices.find(x => x.id === r.profileId); return p ? [[p, R.perimeter(r)]] : []; }
     const m = {}; r.shape.forEach((_, i) => { const id = R.wallProfile(r, i); if (id) m[id] = (m[id] || 0) + R.wallLen(r, i); });

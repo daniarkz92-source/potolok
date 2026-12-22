@@ -95,5 +95,5 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden){LIC.maxDa
 setTimeout(checkBlock,800);setTimeout(()=>coCheck(),1200);
 // пока ждём директора — раз в 20 секунд; с ключом компании — раз в минуту (3.31: отвязка доходит сразу)
 setInterval(()=>{if(!document.hidden&&LIC.co&&LIC.co.st==='pending')coCheck()},20000);
-setInterval(()=>{if(!document.hidden&&LIC.co&&LIC.co.st==='active')coCheck()},60000);
+setInterval(()=>{if(!document.hidden&&LIC.co&&LIC.co.st!=='pending')coCheck()},60000);
 addEventListener('online',()=>coCheck());
