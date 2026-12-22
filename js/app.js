@@ -9,7 +9,7 @@ function fixRoom(r) {
   const b = newRoom(r.name);
   const x = Object.assign(b, r);
   x.quantities = x.quantities || {}; x.shape = x.shape || []; x.lights = x.lights || []; x.tracks = x.tracks || [];
-  x.wallProfiles = x.wallProfiles || []; x.wallCurtains = x.wallCurtains || []; x.wallLens = x.wallLens || [];
+  x.wallProfiles = x.wallProfiles || []; x.wallCurtains = x.wallCurtains || []; x.wallLens = x.wallLens || []; x.diags = Array.isArray(x.diags) ? x.diags : [];
   return x;
 }
 function fixEstimate(e) {

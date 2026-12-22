@@ -1,7 +1,7 @@
 // Потолок — чертёж комнаты (перенос Plan.kt)
 'use strict';
 const PlanBlue = '#2f5d8a', PlanFill = '#dce8f4', GridMinor = '#e6e9ee', GridMajor = '#ccd3dc';
-const ModeAmber = '#ffc233', DimSpot = '#d0453a', DimBig = '#8e44ad', DimTrack = '#1e76cc';
+const ModeAmber = '#ffc233', DimSpot = '#d0453a', DimBig = '#8e44ad', DimTrack = '#1e76cc', DimDiag = '#0b7a6f';
 const profilePalette = ['#8e99a6', '#2e9e4f', '#1f1f1f', '#e69500', '#8e24aa', '#d84315', '#00838f'];
 const curtainPalette = ['#8d6e63', '#c62828', '#1565c0', '#6a1b9a', '#00897b'];
 const lightPalette = ['#e53935', '#1e88e5', '#43a047', '#fb8c00', '#8e24aa', '#00acc1', '#6d4c41', '#d81b60'];
@@ -204,7 +204,7 @@ function openPlan(eid, rid, mode = 0) {
     op: Array.isArray(room.openings) ? room.openings.map(o => ({ ...o })) : null, selOp: -1, opType: 'window',
     mode, selWall: -1, selCorner: -1, newCorner: -1, selLight: -1, selByTap: false, selTrack: -1, preview: null, allRulers: false,
     lightType: null, trackType: null, lampType: null, curtainType: null, history: [], view: { k: 1, dx: 0, dy: 0 }, frozen: null, hint: '',
-    room0: room, dirs: null,
+    room0: room, dirs: null, dg: Diag.clean(room.shape.length, room.diags), dgOpen: false, dgList: null, dgSel: null,
   };
   const lampDef = PXC().find(p => p.look === 'CUP'); PE.lampType = lampDef ? lampDef.id : null;
   push({ t: 'plan', eid, rid });
@@ -217,29 +217,56 @@ function peSave() {
   const e = est(PE.eid), r = peRoom(); if (!r) return;
   const corner = PXC().find(x => x.id === 'e_corner'); if (corner) r.quantities[corner.id] = Math.max(0, p.length - 4);
   const [np, nl, nk] = Tracks.normalizeScene(p, PE.lt, PE.tr);
-  Object.assign(r, { useShape: true, shape: np, wallProfiles: fixN(p.length, PE.wp, peDefProfile()), wallCurtains: fixN(p.length, PE.wc), tracks: nk, wallLens: fixN(p.length, PE.wl), openings: PE.op ? PE.op.filter(o => o.wall < p.length).map(o => ({ ...o })) : null });
+  Object.assign(r, { useShape: true, shape: np, wallProfiles: fixN(p.length, PE.wp, peDefProfile()), wallCurtains: fixN(p.length, PE.wc), tracks: nk, wallLens: fixN(p.length, PE.wl), diags: Diag.clean(p.length, PE.dg).map(d => ({ ...d })), openings: PE.op ? PE.op.filter(o => o.wall < p.length).map(o => ({ ...o })) : null });
   withLights(r, nl, PXC()); touchEst(e);
 }
-const peSnap = () => JSON.parse(JSON.stringify({ pts: PE.pts, wp: PE.wp, wc: PE.wc, lt: PE.lt, tr: PE.tr, wl: PE.wl, op: PE.op }));
+const peSnap = () => JSON.parse(JSON.stringify({ pts: PE.pts, wp: PE.wp, wc: PE.wc, lt: PE.lt, tr: PE.tr, wl: PE.wl, op: PE.op, dg: PE.dg }));
 function peSet(o, record = true) {
   if (record) { PE.history.push(peSnap()); if (PE.history.length > 60) PE.history.shift(); }
   Object.assign(PE, o);
   if (PE.pts.length >= 3) { const [np, nl, nk] = Tracks.normalizeScene(PE.pts, PE.lt, PE.tr); PE.pts = np; PE.lt = nl; PE.tr = nk; }
   peSave(); peRender();
 }
-function peUndo() { const h = PE.history.pop(); if (!h) return; Object.assign(PE, h); if (PE.selTrack >= PE.tr.length) PE.selTrack = -1; if (PE.selOp >= (PE.op || []).length) PE.selOp = -1; PE.selLight = -1; peSave(); peRender(); }
+function peUndo() { const h = PE.history.pop(); if (!h) return; Object.assign(PE, h); if (PE.selTrack >= PE.tr.length) PE.selTrack = -1; if (PE.selOp >= (PE.op || []).length) PE.selOp = -1; PE.selLight = -1; PE.dgList = null; peSave(); peRender(); }
 function peSplitAt(i) {
   const n = PE.pts.length, w = fixN(n, PE.wp, peDefProfile()), c = fixN(n, PE.wc), l = fixN(n, PE.wl);
   w.splice(i + 1, 0, w[i]); if (c[i]) c[i] = { ...c[i], length: null }; c.splice(i + 1, 0, c[i]); l[i] = null; l.splice(i + 1, 0, null);
   const np = Geo.splitWall(PE.pts, i), sp = Geo.wall(np, i);
   const op = PE.op && PE.op.map(o => o.wall > i ? { ...o, wall: o.wall + 1 } : o.wall === i && o.u > sp ? { ...o, wall: i + 1, u: Geo.round(o.u - sp, 0.001) } : o);
-  PE.dirs = null; peSet({ pts: np, wp: w, wc: c, wl: l, op }); PE.newCorner = i + 1; PE.selWall = -1; peRender();
+  PE.dirs = null; PE.dgList = null; peSet({ pts: np, wp: w, wc: c, wl: l, op, dg: Diag.splitAt(PE.dg, i) }); PE.newCorner = i + 1; PE.selWall = -1; peRender();
 }
 function peSetLen(i, v) {
   const typed = fixN(PE.pts.length, PE.wl), l = typed.slice(); l[i] = Geo.round(v, 0.001);
   const fixed = Geo.lens(PE.pts, typed).map((x, k) => k === i ? null : x);
   const dirs = peDirs(l), [np, nl, nk] = Tracks.setWallKeep(PE.pts, PE.lt, PE.tr, i, v, fixed), sq = peSquare(np, l, dirs);
-  peSet({ pts: sq || np, lt: nl, tr: nk, wl: l });
+  const f = PE.dg.length ? Diag.fit(sq || np, l, PE.dg) : null; // измеренные диагонали важнее прямых углов
+  peSet({ pts: f ? f.pts : sq || np, lt: nl, tr: nk, wl: l });
+}
+// 3.34: вписали (v, м) или убрали (null) измеренную диагональ — углы подстраиваются, длины стен не меняются
+function peSetDiag(a, b, v) {
+  const wl = fixN(PE.pts.length, PE.wl), full = wl.every(x => x != null), was = Diag.drawn(PE.pts, { a, b }), dg = PE.dg.filter(d => !(d.a === a && d.b === b));
+  if (v == null) {
+    const f = dg.length ? Diag.fit(PE.pts, wl, dg) : null, sq = dg.length ? null : peSquare(PE.pts, wl, peDirs(wl));
+    peSet({ dg, pts: f ? f.pts : sq || PE.pts }); return true;
+  }
+  dg.push({ a, b, len: v }); dg.sort((x, y) => x.a - y.a || x.b - y.b);
+  const f = Diag.fit(PE.pts, wl, dg);
+  if (!f || f.err > 0.3) { toast('Такой диагонали при этих стенах быть не может. Проверьте размер.'); return false; }
+  peSet({ dg, pts: f.pts });
+  if (full && Math.abs(v - was) > 0.3) toast('Размер сильно отличается от чертежа. Проверьте, нет ли ошибки в цифре.');
+  return true;
+}
+const dgPairs = () => { if (!PE.dgList) PE.dgList = Diag.suggest(PE.pts, PE.dg); PE.dg.forEach(d => { if (!PE.dgList.some(q => q.a === d.a && q.b === d.b)) PE.dgList.push({ a: d.a, b: d.b }); }); return PE.dgList; };
+const dgLen = q => PE.dg.find(d => d.a === q.a && d.b === q.b)?.len ?? null;
+// что сказать мастеру под списком: [вид, текст]
+function dgStatus() {
+  const wl = fixN(PE.pts.length, PE.wl), c = Diag.conflict(PE.pts, wl, PE.dg);
+  if (c) return ['bad', `Размеры не сходятся: диагональ ${Diag.name(c.d)} по остальным размерам ${num(Geo.round(c.want))} м, а вписано ${num(Geo.round(c.d.len))} м. Перемерьте диагонали и стены.`];
+  if (!PE.dg.length) return ['', 'Впишите диагонали, которые замерили рулеткой, в метрах. Форма комнаты и площадь подстроятся, длины стен не изменятся.'];
+  if (wl.some(x => x == null)) return ['', 'Впишите ещё длины всех стен, тогда форма будет точной.'];
+  const left = PE.pts.length - 3 - PE.dg.length;
+  if (left > 0) return ['', `Для точной формы впишите ещё диагонали: ${left}`];
+  return left === 0 ? ['ok', 'Форма комнаты точная. Впишите ещё одну диагональ, чтобы проверить замеры.'] : ['ok', 'Размеры сходятся, форма комнаты точная.'];
 }
 // 3.33: как шли стены до правки длин. Пока длины вписывают по одной, рисунок временно перекашивается — направления помним
 function peDirs(l) {
@@ -254,6 +281,7 @@ function peSquare(np, l, dirs) {
   const c = p => P(avg(p.map(o => o.x)), avg(p.map(o => o.y))), a = c(np), b = c(q); return q.map(o => P(o.x + a.x - b.x, o.y + a.y - b.y));
 }
 function peAligned() {
+  if (PE.dg.length) return [PE.pts, PE.lt, PE.tr]; // форма по замерам — выравнивать нельзя
   const typed = fixN(PE.pts.length, PE.wl), sq = peSquare(PE.pts, typed, peDirs(typed)); if (sq) return Tracks.normalizeScene(sq, PE.lt, PE.tr);
   let sc = [Geo.straighten(PE.pts), PE.lt, PE.tr]; const done = typed.map(() => null);
   typed.forEach((v, i) => { if (v != null) { sc = Tracks.setWallKeep(sc[0], sc[1], sc[2], i, v, done); done[i] = v; } });
@@ -333,6 +361,15 @@ function drawPlan(cv) {
   drawOpenings(g, pts, PE.op, t, PE.mode === 6 ? PE.selOp : -1, PE.mode === 6);
   drawLabels(g, pts, t, true, PE.selWall, ws, PE.wl);
   drawTracks(g, PE.tr, PXC(), t, 1, PE.selTrack);
+  if (PE.mode === 0 && (PE.dgOpen || PE.dg.length)) (PE.dgOpen ? dgPairs() : PE.dg).forEach(q => {
+    const v = dgLen(q), sel = PE.dgOpen && PE.dgSel === q.a + '-' + q.b, a = t.px(pts[q.a]), b = t.px(pts[q.b]), c = v != null ? DimDiag : '#8b95a1';
+    if (sel) line(g, a, b, 'rgba(255,201,77,.75)', 9, 'round');
+    line(g, a, b, c, v != null ? 1.8 : 1.2, 'butt', v != null ? [9, 5] : [3, 5]);
+    if (v == null && !sel) return;
+    const txt = v != null ? num(Geo.round(v)) + ' м' : Diag.name(q); g.save(); g.font = '700 11.5px Manrope,system-ui,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    const tw = g.measureText(txt).width, x = a.x + (b.x - a.x) * .36, y = a.y + (b.y - a.y) * .36; // не посередине: там диагонали пересекаются
+    rrect(g, x - tw / 2 - 4, y - 8, tw + 8, 16, 5); g.fillStyle = '#fff'; g.fill(); g.strokeStyle = c; g.lineWidth = 1; g.stroke(); g.fillStyle = c; g.fillText(txt, x, y + .5); g.restore();
+  });
   if (PE.preview) {
     const pv = PE.preview, trk = PE.mode === 3 ? Tracks.make(PE.curtainType || '', pv, false, null, PXC()) : Tracks.make(PE.trackType || '', pv, pv.length > 2, PE.lampType, PXC());
     drawTracks(g, [trk], PXC(), t, 1, 0);
@@ -375,6 +412,11 @@ function peOverlay() {
 function peControls() {
   peOverlay();
   const c = document.getElementById('pctl'); if (!c) return;
+  // правят диагонали: поля не перерисовываем, иначе на телефоне закроется клавиатура
+  if (PE.dgKeep && c.querySelector('#dgSt')) {
+    dgPairs().forEach(q => { const k = q.a + '-' + q.b, v = dgLen(q), i = c.querySelector(`[data-dg="${k}"]`), s = c.querySelector(`[data-dgs="${k}"]`), x = c.querySelector(`[data-dgx="${k}"]`); if (!i) return; if (i !== document.activeElement) i.value = v != null ? numTxt(v) : ''; s.textContent = dgHint(q); x.style.visibility = v != null ? '' : 'hidden'; });
+    const [k, t] = dgStatus(), st = c.querySelector('#dgSt'); st.className = 'dgst ' + k; st.textContent = t; const h = c.querySelector('[data-pa=diags]'); if (h) h.textContent = dgChip(); return;
+  }
   const pts = PE.pts;
   if (PE.drawing) {
     c.innerHTML = `<div class="row" style="gap:8px"><button class="btn t f1" data-pa="dropPt" ${pts.length ? '' : 'disabled'}>Убрать точку</button><button class="btn p f1" data-pa="closeShape" ${pts.length >= 4 ? '' : 'disabled'}>Замкнуть</button></div>
@@ -428,13 +470,29 @@ function peControls() {
   } else if (PE.mode === 6) {
     panel = `<div class="row" style="gap:6px;flex-wrap:wrap">${Object.keys(OPK).map(k => `<button class="chip ${PE.opType === k ? 'on' : ''}" data-optype="${k}">${OPK[k][0]}</button>`).join('')}</div>
       <p class="sm" style="margin:0">Выберите, что ставить, и нажмите на стену. Потяните окно или дверь пальцем, чтобы сдвинуть вдоль стены. Нажмите на окно или дверь, чтобы вписать размеры или удалить.</p>${PE.op ? '' : '<p class="sm" style="margin:0">Пока окна не поставлены, в 3D окно ставится само.</p>'}`;
+  } else if (PE.dgOpen) {
+    const [sk, st] = dgStatus(), L = pts.map((_, i) => `<option value="${i}">${Geo.letter(i)}</option>`).join('');
+    panel = `<button class="chip amber" data-pa="diags" style="align-self:flex-start">${dgChip()}</button>
+      ${dgPairs().map(q => { const k = q.a + '-' + q.b, v = dgLen(q); return `<div class="row dgrow"><b>${Diag.name(q)}</b><input class="in lenin" data-dg="${k}" inputmode="decimal" enterkeyhint="done" aria-label="${Diag.name(q)}" value="${v != null ? numTxt(v) : ''}"><span class="sm">м</span><span class="sm f1" data-dgs="${k}">${dgHint(q)}</span><button class="ib" data-dgx="${k}" aria-label="Убрать замер" ${v != null ? '' : 'style="visibility:hidden"'}>✕</button></div>`; }).join('')}
+      <div class="dgst ${sk}" id="dgSt">${st}</div>
+      ${pts.length > 4 ? `<div class="row" style="gap:6px;flex-wrap:wrap"><span class="sm">Другая диагональ:</span><select class="in dgsel" id="dgA" aria-label="От угла">${L}</select><span class="sm">–</span><select class="in dgsel" id="dgB" aria-label="До угла">${L}</select><button class="chip" data-pa="dgAdd">Добавить</button></div>` : ''}`;
   } else {
-    panel = `<p class="sm" style="margin:0">Нажмите на стену — впишите точную длину, поставьте угол, профиль или подшторник. Углы двигаются пальцем. Двумя пальцами — увеличить и сдвинуть чертёж.</p>
+    panel = `<button class="chip" data-pa="diags" style="align-self:flex-start">${dgChip()}</button><p class="sm" style="margin:0">Нажмите на стену — впишите точную длину, поставьте угол, профиль или подшторник. Углы двигаются пальцем. Двумя пальцами — увеличить и сдвинуть чертёж.</p>
       <div class="row" style="gap:6px;flex-wrap:wrap"><span class="sm">Профиль на все стены:</span>${PXC().filter(p => p.category === 'PROFILE').map(p => `<button class="chip" data-allprof="${esc(p.id)}"><span class="dot" style="background:${styleOf(PXC(), p.id).color};width:12px;height:12px;display:inline-block;border-radius:50%;margin-right:4px"></span>${esc(shortName(p.name))}</button>`).join('')}</div>`;
   }
   c.innerHTML = bar + `<button class="chip ${PE.allRulers ? 'on' : ''}" data-pa="allRulers" style="align-self:flex-start">${PE.allRulers ? '✓ ' : ''}Показать все размеры</button>
     <div class="chips">${chip(0, 'Стены')}${chip(1, `Софиты (${ltCount(1)})`)}${chip(4, `Люстры (${ltCount(4)})`)}${chip(5, `Вытяжки (${ltCount(5)})`)}${chip(2, `Треки и линии (${nT})`)}${chip(3, `Подшторник (${nC})`)}${chip(6, `Окна и двери (${(PE.op || []).length})`)}</div>
     <div class="card col" style="gap:8px">${panel}</div><button class="btn t" data-pa="open3d" style="display:none">3D</button>`;
+}
+
+const dgChip = () => tr(PE.dgOpen ? 'Диагонали' : 'Диагонали по замеру') + (PE.dg.length ? ` (${PE.dg.length})` : '') + (PE.dgOpen ? ' ✕' : '');
+const dgHint = q => dgLen(q) != null ? tr('замер') : tr('по чертежу') + ' ' + num(Geo.round(Diag.drawn(PE.pts, q)));
+function dgCommit(el) {
+  const [a, b] = el.dataset.dg.split('-').map(Number), old = dgLen({ a, b }), raw = el.value.trim(), v = raw ? Diag.parse(raw) : null;
+  const back = () => { el.value = old != null ? numTxt(old) : ''; };
+  if (raw && v == null) { toast('Не понял размер. Впишите, например, 5,12'); return back(); }
+  if (v === old || (v == null && old == null)) return back();
+  PE.dgKeep = true; const ok = peSetDiag(a, b, v); PE.dgKeep = false; if (!ok) back(); else el.value = v != null ? numTxt(v) : '';
 }
 
 // ---------- действия ----------
@@ -444,6 +502,7 @@ function peLeave() {
   confirmS('Выйти без сохранения?', 'Комната не замкнута, нарисованные стены пропадут.', 'Да', back);
 }
 function planAction(a, el) {
+  const f = document.activeElement; if (f && f.dataset && f.dataset.dg && a !== 'dgAdd') f.blur(); // не нажали «Готово» на клавиатуре — вписанное не теряем
   const pts = PE.pts;
   if (a === 'done') { if (PE.drawing && pts.length >= 3) { toast('Сначала замкните комнату'); return; } peLeave(); return; }
   if (a === 'undo') return peUndo();
@@ -456,6 +515,13 @@ function planAction(a, el) {
   if (a === 'opFlip') return opSet(PE.selOp, { flip: !PE.op[PE.selOp].flip });
   if (a === 'opWm' || a === 'opWp') { const o = PE.op[PE.selOp]; return opSet(PE.selOp, { w: Geo.round(o.w + (a === 'opWp' ? 0.05 : -0.05)) }); }
   if (a === 'align') { const sc = peAligned(); return peSet({ pts: sc[0], lt: sc[1], tr: sc[2] }); }
+  if (a === 'diags') { PE.dgOpen = !PE.dgOpen; PE.dgList = null; PE.dgSel = null; return peRender(); }
+  if (a === 'dgAdd') {
+    const x = +document.getElementById('dgA').value, y = +document.getElementById('dgB').value, q = { a: Math.min(x, y), b: Math.max(x, y) };
+    if (!Diag.ok(pts.length, { ...q, len: 1 })) return toast('Выберите два угла, которые не стоят рядом');
+    if (!dgPairs().some(d => d.a === q.a && d.b === q.b)) PE.dgList.push(q); PE.dgSel = q.a + '-' + q.b; peRender();
+    const i = document.querySelector(`[data-dg="${PE.dgSel}"]`); if (i) i.focus(); return;
+  }
   if (a === 'allRulers') { PE.allRulers = !PE.allRulers; return peRender(); }
   if (a === 'closeBar') { PE.selWall = -1; PE.selLight = -1; PE.selTrack = -1; PE.selOp = -1; return peRender(); }
   if (a === 'wallMinus' || a === 'wallPlus') { const i = PE.selWall, len = PE.wl[i] ?? Geo.wall(pts, i); const v = Geo.round(len + (a === 'wallPlus' ? 0.01 : -0.01)); if (v > 0.05) peSetLen(i, v); return; }
@@ -501,7 +567,7 @@ function peClose() {
   const p = PE.pts; if (p.length < 4) return;
   if (Geo.selfCross(p)) return toast('Стены пересекаются. Уберите лишнюю точку и нарисуйте по порядку.');
   PE.drawing = false; const np = Geo.normalize(p); PE.view = { k: 1, dx: 0, dy: 0 };
-  const lt = peCloseLights(np); PE.pts = np; PE.wp = []; PE.wc = []; PE.wl = []; PE.lt = lt; PE.tr = []; PE.op = null; PE.selOp = -1;
+  const lt = peCloseLights(np); PE.pts = np; PE.wp = []; PE.wc = []; PE.wl = []; PE.lt = lt; PE.tr = []; PE.op = null; PE.dg = []; PE.dgList = null; PE.selOp = -1;
   peSet({}, false);
 }
 function curtainSheet(i) {
@@ -533,6 +599,7 @@ function typeSheet(m) {
   });
 }
 function planChange(t) {
+  if (t.dataset && t.dataset.dg) return dgCommit(t);
   if (t.value === '__shop' && SHOP_PICK[t.id]) {
     const id = t.id; peRender();
     return shopPickSheet(est(PE.eid), SHOP_PICK[id], p => { const fake = { id, value: p.id }; planChange(fake); });
@@ -563,11 +630,13 @@ document.addEventListener('click', ev => {
     return peRender(); }
   const ot = ev.target.closest('[data-optype]'); if (ot) { PE.opType = ot.dataset.optype; return peRender(); }
   const ap = ev.target.closest('[data-allprof]'); if (ap) return peSet({ wp: PE.pts.map(() => ap.dataset.allprof) });
+  const dx = ev.target.closest('[data-dgx]'); if (dx) { const [a, b] = dx.dataset.dgx.split('-').map(Number); peSetDiag(a, b, null); return; }
   const d = ev.target.closest('[data-dim]'); if (d) return dimSheet(peSelDims()[+d.dataset.dim]);
   const b = ev.target.closest('[data-pa]'); if (b && !b.disabled) planAction(b.dataset.pa, b);
 });
 document.addEventListener('change', ev => { if (PE && top_()?.t === 'plan' && !ev.target.closest('.mask')) planChange(ev.target); });
-document.addEventListener('keydown', ev => { if (ev.key === 'Enter' && PE && (ev.target.id === 'wallLen' || ev.target.id === 'trackLen' || /^op[WHAV]$/.test(ev.target.id))) ev.target.blur(); });
+document.addEventListener('focusin', ev => { if (PE && ev.target.dataset && ev.target.dataset.dg) { PE.dgSel = ev.target.dataset.dg; const cv = document.getElementById('pcv'); if (cv) drawPlan(cv); } });
+document.addEventListener('keydown', ev => { if (ev.key === 'Enter' && PE && (ev.target.dataset?.dg || ev.target.id === 'wallLen' || ev.target.id === 'trackLen' || /^op[WHAV]$/.test(ev.target.id))) ev.target.blur(); });
 function dimSheet(sd) {
   if (!sd) return;
   const cm = Math.round(hyp(sd.b.x - sd.a.x, sd.b.y - sd.a.y) * 100);
@@ -699,7 +768,7 @@ function dragEnd(g) {
     return peRender();
   }
   PE.frozen = null; PE.history.push(g.pre); if (PE.history.length > 60) PE.history.shift();
-  if (g.kind === 'corner') { const n = PE.pts.length, wl = fixN(n, PE.wl); wl[g.idx] = null; wl[(g.idx - 1 + n) % n] = null; PE.newCorner = -1; return peSet({ wl }, false); }
+  if (g.kind === 'corner') { const n = PE.pts.length, wl = fixN(n, PE.wl); wl[g.idx] = null; wl[(g.idx - 1 + n) % n] = null; PE.newCorner = -1; return peSet({ wl, dg: Diag.dropCorner(PE.dg, g.idx) }, false); }
   peSet({}, false);
 }
 function dragCancel(g) { if (g.pre) Object.assign(PE, g.pre); PE.frozen = null; PE.preview = null; peRender(); }

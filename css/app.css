@@ -278,3 +278,8 @@ header h1{font-size:21px}
 .btn[disabled]{opacity:.45;pointer-events:none}
 .lock .note,.mask .note{background:var(--accc);border:1px solid var(--acc);border-radius:14px;padding:12px}
 .lock details summary,.mask details summary{padding:6px 0}
+/* 3.34: измеренные диагонали */
+.dgrow{gap:8px;align-items:center;flex-wrap:nowrap}.dgrow b{min-width:44px}.dgrow{min-height:46px}.dgrow .ib{flex:none}.dgrow .lenin{width:92px;flex:none}.dgrow .f1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dgst{font-size:13px;line-height:1.4;border-radius:10px;padding:8px 10px;background:rgba(120,130,145,.12)}
+.dgst.ok{background:#e3f4ea;color:#14613a}.dgst.bad{background:#fde8e6;color:#9d2018}
+.in.dgsel{width:70px;min-height:40px;padding:6px}

@@ -11,8 +11,9 @@ function measureSheet(r) {
   const angles = p.map((_, i) => [Geo.letter(i), Math.round(Geo.angle(p, i) * 10) / 10]);
   const matches = p.every((_, i) => Math.abs(R.wallLen(r, i) - Geo.wall(p, i)) < 0.015);
   const pairs = n === 4 ? [[0, 2], [1, 3]] : n > 4 ? Array.from({ length: n - 3 }, (_, k) => [0, k + 2]) : [];
-  const diagonals = matches ? pairs.map(([a, b]) => [Geo.letter(a) + '–' + Geo.letter(b), Math.round(hyp(p[b].x - p[a].x, p[b].y - p[a].y) * 1000) / 1000]) : [];
-  return { walls, angles, diagonals, matches, area: R.area(r), perimeter: R.perimeter(r) };
+  const measured = Diag.clean(n, r.diags), has = ([a, b]) => measured.some(d => d.a === a && d.b === b);
+  const diagonals = matches ? pairs.filter(q => !has(q)).map(([a, b]) => [Geo.letter(a) + '–' + Geo.letter(b), Math.round(hyp(p[b].x - p[a].x, p[b].y - p[a].y) * 1000) / 1000]) : [];
+  return { walls, angles, diagonals, measured: measured.map(d => [Diag.name(d), d.len]), matches, area: R.area(r), perimeter: R.perimeter(r) };
 }
 
 function pdfPage() {
@@ -43,6 +44,10 @@ function pdfRoom(g, r, prices, box, client) {
   g.save(); g.strokeStyle = pdfLine; g.lineWidth = .8; rrect(g, bx, by, BW, BH, 8); g.stroke(); g.restore();
   g.beginPath(); pts.forEach((q, i) => i ? g.lineTo(X(q), Y(q)) : g.moveTo(X(q), Y(q))); g.closePath(); g.fillStyle = '#EAF1F8'; g.fill(); g.strokeStyle = pdfBlue; g.lineWidth = 2.2; g.stroke();
   const cx = pts.reduce((a, q) => a + X(q), 0) / pts.length, cy = pts.reduce((a, q) => a + Y(q), 0) / pts.length;
+  if (!client) Diag.clean(pts.length, r.diags).forEach(d => {
+    const a = pts[d.a], b = pts[d.b], c = '#0B7A6F'; L(g, X(a), Y(a), X(b), Y(b), c, 1, [6, 4]);
+    const t = cmTxt(d.len), tw = W_(g, t, 10, true), x = X(a) + (X(b) - X(a)) * .36, y = Y(a) + (Y(b) - Y(a)) * .36; g.fillStyle = '#EAF1F8'; g.fillRect(x - tw / 2 - 2, y - 7, tw + 4, 13); T(g, t, x, y + 3.5, 10, true, c, 'center');
+  });
   if (client) {
     const byId = Object.fromEntries(prices.map(p => [p.id, p]));
     pts.forEach((a, i) => {
@@ -88,7 +93,7 @@ function pdfRoomPage(e, r, prices, no, pages, client) {
   const sh = measureSheet(r);
   if (!sh) { T(g, `Чертёж не нарисован. Площадь ${num(R.area(r))} м², периметр ${num(R.perimeter(r))} м.`, M, y + 12, 11); return c; }
   // длинный список: чертёж чуть меньше, строки плотнее — ни одна стена и ни одна позиция не пропадает
-  const items = client ? qtyLines(r, prices) : [], rows = client ? items.length : r.shape.length, BH = client ? 330 : 360, room0 = PDF_H - M - 14 - (y + 14 + 22 + 17) - (client ? 26 : 0);
+  const items = client ? qtyLines(r, prices) : [], rows = client ? items.length : Math.max(r.shape.length, sh.measured.length + sh.diagonals.length), BH = client ? 330 : 360, room0 = PDF_H - M - 14 - (y + 14 + 22 + 17) - (client ? 26 : 0);
   const boxH = clamp(room0 - rows * 16, 200, BH), st = Math.min(16, (room0 - boxH) / Math.max(1, rows)), fs = Math.min(10.5, st * 0.72);
   const box = { x: M, y, w: PDF_W - 2 * M, h: boxH }; pdfRoom(g, r, prices, box, client); y = box.y + box.h + 14;
   T(g, `Площадь ${num(sh.area)} м²    Периметр ${num(sh.perimeter)} м    Углов ${r.shape.length}`, M, y + 11, 11, true); y += 22;
@@ -101,9 +106,10 @@ function pdfRoomPage(e, r, prices, no, pages, client) {
   }
   table(M, 'Стены, см', sh.walls.map(([k, v]) => [k, cmTxt(v)]));
   table(M + colW, 'Углы (по чертежу)', sh.angles.map(([k, v]) => [k, num(v) + '°']));
-  if (sh.diagonals.length) table(M + 2 * colW, 'Диагонали, см (по чертежу)', sh.diagonals.map(([k, v]) => [k, cmTxt(v)]));
+  if (sh.measured.length) table(M + 2 * colW, 'Диагонали, см', sh.measured.map(([k, v]) => [k + ' ' + tr('(замер)'), cmTxt(v)]).concat(sh.diagonals.map(([k, v]) => [k + ' ' + tr('(по чертежу)'), cmTxt(v)])));
+  else if (sh.diagonals.length) table(M + 2 * colW, 'Диагонали, см (по чертежу)', sh.diagonals.map(([k, v]) => [k, cmTxt(v)]));
   else if (r.shape.length > 3) { T(g, 'Диагонали', M + 2 * colW, y + 11, 11, true); ['Чертёж приблизительный —', 'диагонали замерьте', 'на объекте.'].forEach((l, k) => T(g, l, M + 2 * colW, y + 28 + k * 13, 9.5, false, pdfGray)); }
-  pdfFooter(g, 'Длины стен — как вписал мастер. Чертёж в масштабе, углы и диагонали — по чертежу.', no, pages); return c;
+  pdfFooter(g, sh.measured.length ? 'Длины стен и диагонали (замер) — как вписал мастер. Чертёж в масштабе, углы — по чертежу.' : 'Длины стен — как вписал мастер. Чертёж в масштабе, углы и диагонали — по чертежу.', no, pages); return c;
 }
 function pdfSummary(e, prices, pages) {
   const [c, g] = pdfPage(), M = PDF_M, w = PDF_W - 2 * M; let y = pdfHeader(g, e, true);

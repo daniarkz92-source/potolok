@@ -399,9 +399,103 @@ const Lights = {
   nearest(lights, q, maxDist) { let bi = -1, bd = maxDist; lights.forEach((l, i) => { const d = hyp(l.x - q.x, l.y - q.y); if (d < bd) { bd = d; bi = i; } }); return bi; },
 };
 
+// ---------- измеренные диагонали (3.34): r.diags = [{a, b, len}] — углы a < b и длина в метрах, как вписал мастер ----------
+// То же самое в Android (data/Diag.kt): менять в обоих местах.
+const Diag = {
+  ok: (n, d) => d && d.a >= 0 && d.b < n && d.b - d.a >= 2 && !(d.a === 0 && d.b === n - 1) && d.len > 0,
+  clean: (n, dg) => (dg || []).filter(d => Diag.ok(n, d)),
+  name: d => Geo.letter(d.a) + '–' + Geo.letter(d.b),
+  drawn: (p, d) => hyp(p[d.b].x - p[d.a].x, p[d.b].y - p[d.a].y),
+  /**
+   * Подгоняет углы: вписанные стены и диагонали — точно как у мастера, невписанные стены тянутся только если иначе никак.
+   * Форма меняется как можно меньше. Если замеры противоречат друг другу, расхождение делится между ними.
+   * Возвращает {pts, err} (err — самое большое расхождение, м) или null, если комната получается невозможной.
+   */
+  fit(p, wl, dg) {
+    const n = p.length, m = 2 * n, x = []; p.forEach(q => x.push(q.x, q.y));
+    const C = p.map((_, i) => ({ a: i, b: (i + 1) % n, len: wl[i] ?? Geo.wall(p, i), w: wl[i] != null ? 1 : 0.02 })).concat(dg.map(d => ({ a: d.a, b: d.b, len: d.len, w: 1 })));
+    const cost = v => C.reduce((s, c) => { const r = c.w * (hyp(v[2 * c.b] - v[2 * c.a], v[2 * c.b + 1] - v[2 * c.a + 1]) - c.len); return s + r * r; }, 0);
+    let f = cost(x), mu = 1e-3;
+    for (let it = 0; it < 200 && f > 1e-14 && mu < 1e6; it++) {
+      const A = Array.from({ length: m }, () => new Array(m + 1).fill(0));
+      for (const c of C) {
+        const ia = 2 * c.a, ib = 2 * c.b, dx = x[ib] - x[ia], dy = x[ib + 1] - x[ia + 1], l = Math.max(hyp(dx, dy), 1e-9), r = l - c.len, k = c.w * c.w;
+        const id = [ia, ia + 1, ib, ib + 1], g = [-dx / l, -dy / l, dx / l, dy / l];
+        for (let i = 0; i < 4; i++) { for (let j = 0; j < 4; j++) A[id[i]][id[j]] += k * g[i] * g[j]; A[id[i]][m] -= k * g[i] * r; }
+      }
+      for (let i = 0; i < m; i++) A[i][i] += mu;
+      for (let i = 0; i < m; i++) { // матрица положительно определена — без выбора главного элемента
+        for (let j = i + 1; j < m; j++) { const q = A[j][i] / A[i][i]; if (q) for (let k = i; k <= m; k++) A[j][k] -= q * A[i][k]; }
+      }
+      const s = new Array(m).fill(0); let big = 0;
+      for (let i = m - 1; i >= 0; i--) { let v = A[i][m]; for (let k = i + 1; k < m; k++) v -= A[i][k] * s[k]; s[i] = v / A[i][i]; big = Math.max(big, Math.abs(s[i])); }
+      const y = x.map((v, i) => v + s[i]), fy = big > 0.5 ? Infinity : cost(y);
+      if (fy < f) { const done = f - fy < 1e-16; for (let i = 0; i < m; i++) x[i] = y[i]; f = fy; mu = Math.max(mu * 0.2, 1e-9); if (done) break; } else mu *= 8;
+    }
+    const pts = p.map((_, i) => P(x[2 * i], x[2 * i + 1]));
+    if (Geo.selfCross(pts) || Geo.area(pts) < 0.1 || pts.some((_, i) => Geo.wall(pts, i) < 0.03)) return null;
+    let err = 0; C.forEach(c => { if (c.w === 1) err = Math.max(err, Math.abs(hyp(pts[c.b].x - pts[c.a].x, pts[c.b].y - pts[c.a].y) - c.len)); });
+    return { pts, err };
+  },
+  /** Не сходится ли замер: {d, want} — диагональ и сколько она должна быть по остальным размерам; null — всё сходится (до 3 см). */
+  conflict(p, wl, dg) {
+    if (!dg.length) return null;
+    const all = Diag.fit(p, wl, dg); if (all && all.err <= 0.004) return null;
+    let best = null;
+    dg.forEach((d, k) => { const f = Diag.fit(p, wl, dg.filter((_, i) => i !== k)); if (!f) return; const want = Diag.drawn(f.pts, d), diff = Math.abs(want - d.len); if (diff > 0.03 && (!best || diff > best.diff)) best = { d, want, diff }; });
+    return best;
+  },
+  /** Диагональ проходит внутри комнаты (её можно измерить рулеткой) и не идёт вдоль стены. */
+  inside(p, a, b) {
+    const n = p.length, cr = (o, u, v) => (u.x - o.x) * (v.y - o.y) - (u.y - o.y) * (v.x - o.x);
+    for (let i = 0; i < n; i++) { const c = p[i], d = p[(i + 1) % n], e = 1e-9, d1 = cr(c, d, p[a]), d2 = cr(c, d, p[b]), d3 = cr(p[a], p[b], c), d4 = cr(p[a], p[b], d); if ([a, b].includes(i) || [a, b].includes((i + 1) % n)) continue; if (d1 * d2 < -e && d3 * d4 < -e) return false; }
+    let good = 0;
+    for (const t of [0.2, 0.35, 0.5, 0.65, 0.8]) {
+      const q = P(p[a].x + (p[b].x - p[a].x) * t, p[a].y + (p[b].y - p[a].y) * t); let e = Infinity;
+      for (let i = 0; i < n; i++) { const u = p[i], v = p[(i + 1) % n], l2 = (v.x - u.x) ** 2 + (v.y - u.y) ** 2, k = l2 ? clamp(((q.x - u.x) * (v.x - u.x) + (q.y - u.y) * (v.y - u.y)) / l2, 0, 1) : 0; e = Math.min(e, hyp(q.x - u.x - (v.x - u.x) * k, q.y - u.y - (v.y - u.y) * k)); }
+      if (e > 0.02) { if (!Lights.inside(p, q)) return false; good++; }
+    }
+    return good >= 3;
+  },
+  /**
+   * Какие диагонали стоит измерить: у 4 углов — обе (вторая для проверки), дальше — те, что делят комнату на треугольники
+   * без острых углов (по узкому треугольнику ошибка рулетки в 1 см сильно портит форму). Уже вписанные остаются.
+   */
+  suggest(p, dg) {
+    const n = p.length, out = dg.map(d => ({ a: d.a, b: d.b }));
+    const has = (a, b) => out.some(d => d.a === a && d.b === b), srt = () => out.sort((u, v) => u.a - v.a || u.b - v.b);
+    if (n < 4) return out;
+    if (n === 4) { [[0, 2], [1, 3]].forEach(([a, b]) => has(a, b) || out.push({ a, b })); return srt(); }
+    const cross = (u, v) => (u.a < v.a && v.a < u.b && u.b < v.b) || (v.a < u.a && u.a < v.b && v.b < u.b);
+    const mat = v => Array.from({ length: n }, () => new Array(n).fill(v)), can = mat(false), cost = mat(Infinity), cut = mat(-1);
+    for (let a = 0; a < n; a++) for (let b = a + 1; b < n; b++) can[a][b] = b === a + 1 || (a === 0 && b === n - 1) || has(a, b) || (Diag.inside(p, a, b) && !dg.some(d => cross(d, { a, b })));
+    let s = 0; for (let k = 0; k < n; k++) s += p[k].x * p[(k + 1) % n].y - p[(k + 1) % n].x * p[k].y;
+    for (let i = 0; i + 1 < n; i++) cost[i][i + 1] = 0;
+    for (let l = 2; l < n; l++) for (let a = 0; a + l < n; a++) {
+      const b = a + l; if (!can[a][b]) continue;
+      for (let k = a + 1; k < b; k++) {
+        if (!can[a][k] || !can[k][b]) continue;
+        const ar = ((p[k].x - p[a].x) * (p[b].y - p[a].y) - (p[k].y - p[a].y) * (p[b].x - p[a].x)) * Math.sign(s); if (ar < 1e-6) continue;
+        const e = [Diag.drawn(p, { a, b: k }), Diag.drawn(p, { a: k, b }), Diag.drawn(p, { a, b })].sort((u, v) => v - u);
+        const c = cost[a][k] + cost[k][b] + 1 / Math.max(ar / (e[0] * e[1]), 0.02); if (c < cost[a][b] - 1e-6) { cost[a][b] = c; cut[a][b] = k; }
+      }
+    }
+    const put = (a, b) => { if (b - a >= 2 && !(a === 0 && b === n - 1) && !has(a, b)) out.push({ a, b }); };
+    if (cost[0][n - 1] < Infinity) { const go = (a, b) => { const k = cut[a][b]; if (k < 0) return; put(a, k); put(k, b); go(a, k); go(k, b); }; go(0, n - 1); }
+    else for (let a = 0; a < n; a++) for (let b = a + 2; b < n; b++) if (can[a][b] && !out.some(d => cross(d, { a, b }))) put(a, b); // рисунок необычный — что получится измерить
+    return srt();
+  },
+  /** Размер из поля: «5,12» — метры, «512» (больше 40) — сантиметры. */
+  parse(t) { let v = parseNum(t); if (v == null) return null; if (v > 40) v /= 100; return v >= 0.1 && v <= 40 ? Geo.round(v, 0.001) : null; },
+  /** На стене i появился новый угол i + 1 — номера углов сдвигаются. */
+  splitAt: (dg, i) => (dg || []).map(d => ({ ...d, a: d.a > i ? d.a + 1 : d.a, b: d.b > i ? d.b + 1 : d.b })),
+  /** Угол i сдвинули — диагонали от него больше не верны. */
+  dropCorner: (dg, i) => (dg || []).filter(d => d.a !== i && d.b !== i),
+};
+
 // ---------- комната и расчёт ----------
 function newRoom(name) {
-  return { id: uid(), name: name || 'Комната', length: 4, width: 3, manual: false, manualArea: 0, manualPerimeter: 0, canvasId: null, profileId: null, insertId: null, quantities: {}, useShape: false, shape: [], wallProfiles: [], wallCurtains: [], wallLens: [], lights: [], tracks: [], planX: 0, planY: 0, planRot: 0, planPlaced: false, notes: '' };
+  return { id: uid(), name: name || 'Комната', length: 4, width: 3, manual: false, manualArea: 0, manualPerimeter: 0, canvasId: null, profileId: null, insertId: null, quantities: {}, useShape: false, shape: [], wallProfiles: [], wallCurtains: [], wallLens: [], diags: [], lights: [], tracks: [], planX: 0, planY: 0, planRot: 0, planPlaced: false, notes: '' };
 }
 // 3.22: высота потолка комнаты (м). «2,8» — метры, «280» (больше 20) — сантиметры; пусто или вне 1,8–6 м — null (тогда 2,7 м)
 const ceilParse = t => { let v = parseFloat(String(t || '').replace(/\s/g, '').replace(',', '.')); if (!isFinite(v)) return null; if (v > 20) v /= 100; return v >= 1.8 && v <= 6 ? Math.round(v * 100) / 100 : null; };
