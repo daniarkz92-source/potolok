@@ -1,12 +1,13 @@
 'use strict';
 // ---------- лицензия ----------
-const PUBK={"kty":"EC","crv":"P-256","x":"l_4wVqRhyiru6AJLxld-obHE1H2hVjnKZfJMCSmul2M","y":"ERH474TRiorCLQFFGFCu7JWWLH0K_fEm9j2Q7iXuBas"},LK='ptlk.lic',TRIAL=5,LABC='23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+const PUBK={"kty":"EC","crv":"P-256","x":"l_4wVqRhyiru6AJLxld-obHE1H2hVjnKZfJMCSmul2M","y":"ERH474TRiorCLQFFGFCu7JWWLH0K_fEm9j2Q7iXuBas"},LK='ptlk.lic',TRIAL=0,LABC='23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 const dayNow=()=>Math.floor((Date.now()-new Date().getTimezoneOffset()*60000)/86400000);
 const dayFmt=d=>new Date(d*86400000).toLocaleDateString('ru-RU',{timeZone:'UTC',day:'2-digit',month:'2-digit',year:'numeric'});
 let LIC={};try{LIC=JSON.parse(localStorage.getItem(LK)||'{}')}catch(e){}
 if(!LIC.dev){const r=crypto.getRandomValues(new Uint8Array(8));LIC.dev=[...r].map(x=>LABC[x&31]).join('');LIC.first=dayNow();LIC.trial=TRIAL}
-// 3.36: пробный период 5 дней; у кого он начался раньше (поля trial нет) — остаются обещанные 7
-const trialDays=()=>LIC.trial||7;
+// 3.37: дней без кода нет (trial 0) — код спрашиваем сразу, пробные дни выдаёт владелец кодом, как на Android.
+// Кто начал раньше, дорабатывает своё: в 3.36 trial = 5, до неё поля trial не было — 7.
+const trialDays=()=>LIC.trial??7;
 LIC.maxDay=Math.max(LIC.maxDay||0,dayNow());
 const saveLic=()=>{try{localStorage.setItem(LK,JSON.stringify(LIC))}catch(e){}};saveLic();
 const devFmt=()=>LIC.dev.slice(0,4)+'-'+LIC.dev.slice(4);
@@ -84,8 +85,10 @@ async function licClick(k,root,close){if(k==='coOpen'){const d=root.querySelecto
   if(!r){root.querySelector('#licErr').textContent='Код не подходит. Проверьте, что он скопирован целиком и выдан для кода '+devFmt();return}
   if(r.end!==0&&r.end<=Math.max(dayNow(),LIC.maxDay)){root.querySelector('#licErr').textContent='Срок этого кода уже закончился';return}
   LIC.code=v.replace(/\s/g,'');saveLic();await evalLic();close&&close();toast(r.end===0?'Приложение активировано навсегда':'Активировано до '+dayFmt(r.end-1));render()}}
+// у значка на экране «Домой» своя память: код телефона там другой, чем в Safari
+const homeHint=()=>navigator.standalone===false?'<div class="note"><span>Сначала добавьте приложение на экран «Домой»: в Safari нажмите «Поделиться», затем «На экран „Домой“». Откройте его оттуда и отправьте код, который увидите там: в Safari код другой.</span></div>':'';
 function showLock(){if(document.querySelector('.lock'))return;const d=document.createElement('div');d.className='lock';d.dataset.co=coKey();
- d.innerHTML=`<h1 style="margin:0;font-size:28px">Потолок</h1><p style="margin:0">${licState.blocked?'Приложение заблокировано владельцем.</p><p style="margin:0">Чтобы разблокировать, свяжитесь с продавцом приложения и назовите код телефона. Все ваши проекты и цены сохранены.</p><div class="devc">'+devFmt()+'</div>'+sellerBox('Здравствуйте! Приложение «Потолок» (iPhone) заблокировано. Код телефона: '+devFmt()):(LIC.co&&LIC.co.st==='pending'?'Ждём разрешения директора.':LIC.co&&LIC.co.st==='active'?'Нужно проверить ключ компании.':licState.expired?'Срок действия кода закончился.':'Пробный период закончился.')+' Чтобы продолжить, получите код у продавца приложения. Все ваши проекты и цены сохранены.</p>'+codeForm()}`;
+ d.innerHTML=`<h1 style="margin:0;font-size:28px">Потолок</h1><p style="margin:0">${licState.blocked?'Приложение заблокировано владельцем.</p><p style="margin:0">Чтобы разблокировать, свяжитесь с продавцом приложения и назовите код телефона. Все ваши проекты и цены сохранены.</p><div class="devc">'+devFmt()+'</div>'+sellerBox('Здравствуйте! Приложение «Потолок» (iPhone) заблокировано. Код телефона: '+devFmt()):(LIC.co&&LIC.co.st==='pending'?'Ждём разрешения директора.':LIC.co&&LIC.co.st==='active'?'Нужно проверить ключ компании.':licState.expired?'Срок действия кода закончился.':!trialDays()&&!LIC.code?'':'Пробный период закончился.')+(!trialDays()&&!LIC.code&&!LIC.co?'Чтобы начать работу, получите код у продавца приложения. Можно попросить пробный код на 5 дней.</p>'+homeHint():' Чтобы продолжить, получите код у продавца приложения. Все ваши проекты и цены сохранены.</p>')+codeForm()}`;
  d.addEventListener('click',ev=>{const b=ev.target.closest('[data-l]');if(b)licClick(b.dataset.l,d)});document.body.appendChild(d)}
 function codeSheet(){sheet(`<h3>Ввести код</h3>${codeForm()}<button class="btn r" data-s="x">Закрыть</button>`,(k,close)=>close());
  const m=document.querySelector('.mask');m.addEventListener('click',ev=>{const b=ev.target.closest('[data-l]');if(b)licClick(b.dataset.l,m,()=>m.remove())})}
