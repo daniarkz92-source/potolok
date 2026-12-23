@@ -1,10 +1,12 @@
 'use strict';
 // ---------- лицензия ----------
-const PUBK={"kty":"EC","crv":"P-256","x":"l_4wVqRhyiru6AJLxld-obHE1H2hVjnKZfJMCSmul2M","y":"ERH474TRiorCLQFFGFCu7JWWLH0K_fEm9j2Q7iXuBas"},LK='ptlk.lic',TRIAL=7,LABC='23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+const PUBK={"kty":"EC","crv":"P-256","x":"l_4wVqRhyiru6AJLxld-obHE1H2hVjnKZfJMCSmul2M","y":"ERH474TRiorCLQFFGFCu7JWWLH0K_fEm9j2Q7iXuBas"},LK='ptlk.lic',TRIAL=5,LABC='23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 const dayNow=()=>Math.floor((Date.now()-new Date().getTimezoneOffset()*60000)/86400000);
 const dayFmt=d=>new Date(d*86400000).toLocaleDateString('ru-RU',{timeZone:'UTC',day:'2-digit',month:'2-digit',year:'numeric'});
 let LIC={};try{LIC=JSON.parse(localStorage.getItem(LK)||'{}')}catch(e){}
-if(!LIC.dev){const r=crypto.getRandomValues(new Uint8Array(8));LIC.dev=[...r].map(x=>LABC[x&31]).join('');LIC.first=dayNow()}
+if(!LIC.dev){const r=crypto.getRandomValues(new Uint8Array(8));LIC.dev=[...r].map(x=>LABC[x&31]).join('');LIC.first=dayNow();LIC.trial=TRIAL}
+// 3.36: пробный период 5 дней; у кого он начался раньше (поля trial нет) — остаются обещанные 7
+const trialDays=()=>LIC.trial||7;
 LIC.maxDay=Math.max(LIC.maxDay||0,dayNow());
 const saveLic=()=>{try{localStorage.setItem(LK,JSON.stringify(LIC))}catch(e){}};saveLic();
 const devFmt=()=>LIC.dev.slice(0,4)+'-'+LIC.dev.slice(4);
@@ -57,7 +59,7 @@ async function evalLic(){const d=Math.max(dayNow(),LIC.maxDay);let paid=null;if(
  else if(paid&&paid.end===0)licState={kind:'full'};
  else if(LIC.co&&LIC.co.leaseOk)licState={kind:'company',name:LIC.co.cname||coFmt(LIC.co.code),till:lease.until-1};
  else if(paid&&paid.end>d)licState={kind:'paid',till:paid.end-1};
- else if(d<LIC.first+TRIAL)licState={kind:'trial',left:LIC.first+TRIAL-d,till:LIC.first+TRIAL-1};
+ else if(d<LIC.first+trialDays())licState={kind:'trial',left:LIC.first+trialDays()-d,till:LIC.first+trialDays()-1};
  else licState={kind:'locked',expired:!!paid};
  if(licState.kind==='locked'){const l=document.querySelector('.lock');if(l&&l.dataset.co!==coKey())l.remove();showLock()}else document.querySelector('.lock')?.remove();
  const b=document.getElementById('licb');if(b)b.outerHTML=licBanner()}
@@ -83,7 +85,7 @@ async function licClick(k,root,close){if(k==='coOpen'){const d=root.querySelecto
   if(r.end!==0&&r.end<=Math.max(dayNow(),LIC.maxDay)){root.querySelector('#licErr').textContent='Срок этого кода уже закончился';return}
   LIC.code=v.replace(/\s/g,'');saveLic();await evalLic();close&&close();toast(r.end===0?'Приложение активировано навсегда':'Активировано до '+dayFmt(r.end-1));render()}}
 function showLock(){if(document.querySelector('.lock'))return;const d=document.createElement('div');d.className='lock';d.dataset.co=coKey();
- d.innerHTML=`<h1 style="margin:0;font-size:28px">Потолок</h1><p style="margin:0">${licState.blocked?'Приложение заблокировано владельцем.</p><p style="margin:0">Чтобы разблокировать, свяжитесь с продавцом приложения и назовите код телефона. Все ваши проекты и цены сохранены.</p><div class="devc">'+devFmt()+'</div>'+sellerBox('Здравствуйте! Приложение «Потолок» (iPhone) заблокировано. Код телефона: '+devFmt()):(LIC.co&&LIC.co.st==='pending'?'Ждём разрешения директора.':LIC.co&&LIC.co.st==='active'?'Нужно проверить ключ компании.':licState.expired?'Срок действия кода закончился.':'Бесплатные 7 дней закончились.')+' Чтобы продолжить, получите код у продавца приложения. Все ваши проекты и цены сохранены.</p>'+codeForm()}`;
+ d.innerHTML=`<h1 style="margin:0;font-size:28px">Потолок</h1><p style="margin:0">${licState.blocked?'Приложение заблокировано владельцем.</p><p style="margin:0">Чтобы разблокировать, свяжитесь с продавцом приложения и назовите код телефона. Все ваши проекты и цены сохранены.</p><div class="devc">'+devFmt()+'</div>'+sellerBox('Здравствуйте! Приложение «Потолок» (iPhone) заблокировано. Код телефона: '+devFmt()):(LIC.co&&LIC.co.st==='pending'?'Ждём разрешения директора.':LIC.co&&LIC.co.st==='active'?'Нужно проверить ключ компании.':licState.expired?'Срок действия кода закончился.':'Пробный период закончился.')+' Чтобы продолжить, получите код у продавца приложения. Все ваши проекты и цены сохранены.</p>'+codeForm()}`;
  d.addEventListener('click',ev=>{const b=ev.target.closest('[data-l]');if(b)licClick(b.dataset.l,d)});document.body.appendChild(d)}
 function codeSheet(){sheet(`<h3>Ввести код</h3>${codeForm()}<button class="btn r" data-s="x">Закрыть</button>`,(k,close)=>close());
  const m=document.querySelector('.mask');m.addEventListener('click',ev=>{const b=ev.target.closest('[data-l]');if(b)licClick(b.dataset.l,m,()=>m.remove())})}
