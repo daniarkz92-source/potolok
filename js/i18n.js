@@ -1054,9 +1054,10 @@ const ROOM_RU = {"Кіреберіс": "Прихожая", "Кире бериш"
 
 // ---------- языки ----------
 // Список с флагами (img/flags/<код>.png). Русский — исходный, казахский — здесь, остальные — js/lang/<код>.js (грузятся при выборе, лежат в офлайн-кэше).
-const LANGS = [['ru', 'Русский', 'Россия'], ['kk', 'Қазақша', 'Қазақстан'], ['ky', 'Кыргызча', 'Кыргызстан'], ['uz', 'Oʻzbekcha', 'Oʻzbekiston'], ['tg', 'Тоҷикӣ', 'Тоҷикистон'],
-  ['tk', 'Türkmençe', 'Türkmenistan'], ['az', 'Azərbaycanca', 'Azərbaycan'], ['hy', 'Հայերեն', 'Հայաստան'], ['be', 'Беларуская', 'Беларусь'], ['ro', 'Română', 'Moldova']];
-const LANG_V = '?v=41';
+// По алфавиту русских названий языков: азербайджанский, армянский, белорусский…
+const LANGS = [['az', 'Azərbaycanca', 'Azərbaycan'], ['hy', 'Հայերեն', 'Հայաստան'], ['be', 'Беларуская', 'Беларусь'], ['kk', 'Қазақша', 'Қазақстан'], ['ky', 'Кыргызча', 'Кыргызстан'],
+  ['ro', 'Română', 'Moldova'], ['ru', 'Русский', 'Россия'], ['tg', 'Тоҷикӣ', 'Тоҷикистон'], ['tk', 'Türkmençe', 'Türkmenistan'], ['uz', 'Oʻzbekcha', 'Oʻzbekiston']];
+const LANG_V = '?v=42';
 const curLang = () => LANGS.some(l => l[0] === S.settings.lang) ? S.settings.lang : 'ru';
 const CYR = /[а-яёәіңғүұқөһўҳҷӣӯ]/i, UNITS = ['м²', 'м.п.', 'шт', 'компл.', 'см', 'мм', 'м'];
 let D = new Map(), PAT = [], TC = new Map(), dLang = 'ru';
@@ -1093,10 +1094,11 @@ const flagImg = (code, w) => `<img class="flag" src="img/flags/${code}.png" widt
 const langBtn = () => `<button class="ib" data-a="lang" aria-label="Выберите язык">${flagImg(curLang(), 28)}</button>`;
 const langRow = () => { const l = LANGS.find(x => x[0] === curLang()); return `<button class="langrow" data-a="lang" data-l="lang">${flagImg(l[0], 34)}<b class="f1">${l[1]}</b><span>▾</span></button>`; };
 function langSheet(done) {
-  const cur = curLang();
-  const m = sheet(`<h3>Выберите язык</h3><div class="langs">${LANGS.map(([c, t, n]) => `<div class="ch ${c === cur ? 'on' : ''}" data-s="${c}" data-lang="${c}">${flagImg(c, 44)}<span class="f1"><b>${t}</b><br><span class="sm">${n}</span></span>${c === cur ? '<b>✓</b>' : ''}</div>`).join('')}</div><button class="btn t" data-s="x">Закрыть</button>`,
+  // выбранный язык — первым, остальные по алфавиту
+  const cur = curLang(), list = [...LANGS.filter(l => l[0] === cur), ...LANGS.filter(l => l[0] !== cur)];
+  const m = sheet(`<h3>Выберите язык</h3><div class="langs">${list.map(([c, t, n]) => `<div class="ch ${c === cur ? 'on' : ''}" data-s="${c}" data-lang="${c}">${flagImg(c, 44)}<span class="f1"><b>${t}</b><br><span class="sm">${n}</span></span>${c === cur ? '<b>✓</b>' : ''}</div>`).join('')}</div><button class="btn t" data-s="x">Закрыть</button>`,
     (k, close) => { close(); if (k !== 'x') pickLang(k, done); });
-  m.style.zIndex = 60; m.querySelector('.ch.on')?.scrollIntoView({ block: 'center' });
+  m.style.zIndex = 60;
 }
 
 // ---------- перевод строки ----------
