@@ -95,11 +95,11 @@ const Shops = {
   compare: e => shopsList().map(s => ({ shop: s, total: Calc.total(e, Shops.prices(S.prices, e, s)), missing: Shops.usage(e, s).filter(u => u.missing).length })).sort((a, b) => a.total - b.total),
   fmt: v => Math.abs(v - Math.round(v)) < 1e-9 ? String(Math.round(v)) : v.toFixed(2).replace(/0+$/, '').replace(/\.$/, '').replace('.', ','),
   orderText(e, shop) {
-    const used = Shops.usage(e, shop), co = S.settings.company; let t = `Заказ в магазин «${shop.name}»` + (co ? ' от ' + co : '') + '\n', n = 0;
-    used.filter(u => !u.missing).forEach(u => { n++; const nm = u.src?.name || u.item.name, art = u.src?.article || u.item.article; t += `${n}. ${nm}${art ? ` (арт. ${art})` : ''} — ${Shops.fmt(u.qty)} ${u.unit}\n`; });
+    const used = Shops.usage(e, shop), co = S.settings.company; let t = tp('Заказ в магазин «{0}»', shop.name) + (co ? (isTr() ? ` (${co})` : ' от ' + co) : '') + '\n', n = 0;
+    used.filter(u => !u.missing).forEach(u => { n++; const nm = u.src?.name || u.item.name, art = u.src?.article || u.item.article; t += `${n}. ${nm}${art ? ' ' + tp('(арт. {0})', art) : ''} — ${Shops.fmt(u.qty)} ${tr(u.unit)}\n`; });
     const miss = used.filter(u => u.missing);
-    if (miss.length) { t += '\nНет в вашем прайсе, подскажите замену:\n'; miss.forEach(u => { t += `— ${u.item.name} — ${Shops.fmt(u.qty)} ${u.unit}\n`; }); }
-    if (!n && !miss.length) t += '(товаров магазина в проекте нет)\n';
+    if (miss.length) { t += '\n' + tr('Нет в вашем прайсе, подскажите замену:') + '\n'; miss.forEach(u => { t += `— ${u.item.name} — ${Shops.fmt(u.qty)} ${tr(u.unit)}\n`; }); }
+    if (!n && !miss.length) t += tr('(товаров магазина в проекте нет)') + '\n';
     return t.trimEnd();
   },
   waPhone(p) { let d = String(p || '').replace(/\D/g, ''); if (d.length === 11 && d[0] === '8') d = '7' + d.slice(1); if (d.length === 10) d = '7' + d; return d.length >= 11 && d.length <= 15 ? d : null; },

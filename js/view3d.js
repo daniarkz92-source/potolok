@@ -10,6 +10,7 @@ import { GTAOPass } from './vendor/jsm/postprocessing/GTAOPass.js';
 import { UnrealBloomPass } from './vendor/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from './vendor/jsm/postprocessing/OutputPass.js';
 import { OrbitControls } from './vendor/OrbitControls.js';
+import { L3, L3_CODES, L3_ROOMS } from './view3d-lang.js'; // тексты 3D на языках СНГ
 function boxAlong(a, b, w, h, y, mat) {
   const len = Math.hypot(b.x - a.x, b.y - a.y); const m = new THREE.Mesh(new THREE.BoxGeometry(len, h, w), mat);
   m.position.set((a.x + b.x) / 2, y, (a.y + b.y) / 2); m.rotation.y = -Math.atan2(b.y - a.y, b.x - a.x); return m;
@@ -310,29 +311,6 @@ const P3F_CSS = `.p3f{position:absolute;inset:0;pointer-events:none;font:14px/1.
 .p3w.pn .p3w-c,.p3w.pn .p3w-j,.p3w.pn .p3w-h{display:none}
 .p3w.pn.ld .p3w-m{display:none}
 @media (orientation:landscape){.p3w{--b:calc(16px + env(safe-area-inset-bottom))}.p3w-c,.p3f-m.wk{top:calc(62px + env(safe-area-inset-top))}.p3w-h{left:calc(70px + env(safe-area-inset-left))}}`;
-// тексты мебели по-казахски (в Android нет i18n.js — переводит сам 3D)
-const KK3 = {
-  'Осмотр': 'Қарау', 'Прогулка': 'Серуен', 'Джойстик: идти по комнате': 'Джойстик: бөлмеде жүру', 'Пальцем по экрану: смотреть': 'Экранда саусақпен: айналаға қарау', 'Выйти из прогулки': 'Серуеннен шығу', 'Мебель': 'Жиһаз', 'День или ночь': 'Күн немесе түн',
-  'Мебель: пример': 'Жиһаз: үлгі', 'Своя мебель': 'Өз жиһазым', 'Без мебели': 'Жиһазсыз', 'Пример по типу комнаты': 'Бөлме түріне қарай үлгі', 'Своя расстановка': 'Өз орналастыруым',
-  'Добавить': 'Қосу', 'Добавить мебель': 'Жиһаз қосу', 'Все': 'Барлығы', 'Повернуть': 'Бұру', 'Цвет': 'Түсі', 'Удалить': 'Жою', 'Готово': 'Дайын',
-  'Тяните предмет пальцем, чтобы передвинуть. У стены он сам развернётся.': 'Жылжыту үшін затты саусақпен тартыңыз. Қабырғаға жеткенде өзі бұрылады.',
-  'Нажмите «＋ Добавить», чтобы поставить свою мебель': 'Өз жиһазыңызды қою үшін «＋ Қосу» басыңыз',
-  'Диваны': 'Дивандар', 'Кровати': 'Төсектер', 'Шкафы': 'Шкафтар', 'Столы': 'Үстелдер', 'Кухня': 'Ас үй', 'ТВ': 'ТВ', 'Растения': 'Өсімдіктер', 'Декор': 'Декор',
-  'Диван': 'Диван', 'Кресло': 'Кресло', 'Пуф': 'Пуф', 'Кровать': 'Төсек', 'Детская кровать': 'Балалар төсегі', 'Тумбочка': 'Тумбочка', 'Шкаф-купе': 'Купе шкаф', 'Шкаф': 'Шкаф',
-  'Тумба': 'Тумба', 'Стеллаж': 'Сөре', 'Журнальный стол': 'Журнал үстелі', 'Круглый столик': 'Дөңгелек үстел', 'Стол и 4 стула': 'Үстел және 4 орындық', 'Стул': 'Орындық',
-  'Столик': 'Шағын үстел', 'Письменный стол': 'Жазу үстелі', 'Холодильник': 'Тоңазытқыш', 'ТВ-зона': 'ТВ аймағы', 'Растение': 'Өсімдік', 'Цветок в горшке': 'Құмырадағы гүл',
-  'Ваза': 'Ваза', 'Ковёр': 'Кілем', 'Картина': 'Сурет',
-  'Пол и стены': 'Еден мен қабырға', 'Пол': 'Еден', 'Стены': 'Қабырғалар', 'цвет краски': 'бояу түсі', 'Свой цвет': 'Өз түсіңіз',
-  'Паркет ёлочка': 'Шыршалы паркет', 'Ламинат': 'Ламинат', 'Дуб': 'Емен', 'Мрамор': 'Мәрмәр', 'Плитка': 'Плитка',
-  'Белый': 'Ақ', 'Беж': 'Беж', 'Песок': 'Құм', 'Серый': 'Сұр', 'Шалфей': 'Шалфей', 'Голубой': 'Көгілдір', 'Пудра': 'Пудра', 'Графит': 'Графит', 'Свой': 'Басқа',
-  'Окна и двери': 'Терезелер мен есіктер', 'Ставятся на чертеже: стена, место, размер': 'Сызбада қойылады: қабырға, орны, өлшемі',
-  'Оттенок': 'Реңкі', 'Натуральный': 'Табиғи', 'Светлый': 'Ашық', 'Светлый дуб': 'Ашық емен', 'Медовый': 'Балдай', 'Орех': 'Жаңғақ', 'Венге': 'Венге', 'Белёный': 'Ағартылған',
-  'Коньяк': 'Коньяк', 'Копчёный': 'Ысталған', 'Тёмный': 'Қою', 'Бежевый': 'Бежевый', 'Кремовый': 'Кілегей', 'Чёрный': 'Қара', 'Белая': 'Ақ', 'Бежевая': 'Бежевый', 'Серая': 'Сұр', 'Оливковая': 'Зәйтүн',
-  'Выключатели': 'Ажыратқыштар', 'вкл': 'қосулы', 'выкл': 'сөндірулі', 'Клавиш на выключателе': 'Ажыратқыштағы пернелер', 'Что на какой клавише': 'Қай пернеде не бар',
-  'Люстра': 'Люстра', 'Софиты': 'Софиттер', 'Трек': 'Трек', 'Световая линия': 'Жарық сызығы', 'Подсветка профиля': 'Профиль жарығы', 'есть по одному': 'жеке таңдалғаны бар',
-  'Выбрать светильники по одному': 'Шамдарды жеке таңдау', 'Нажимайте на светильник в комнате — он перейдёт на выбранную клавишу': 'Бөлмедегі шамды басыңыз — ол таңдалған пернеге ауысады',
-  'Клавиша': 'Перне', 'Нажмите на светильник — он перейдёт на клавишу': 'Шамды басыңыз — ол мына пернеге ауысады:', 'Нажмите на клавишу, чтобы включить или выключить': 'Қосу не сөндіру үшін пернені басыңыз',
-};
 export const FCOLORS = [0x7f8c96, 0xc8b8a0, 0x4a4d52, 0x3f6b5a, 0xb5674a, 0x3d5a80, 0xc49a3a, 0xe8e4dc];
 // значки библиотеки (для сборки картинок img3d/lib/*.jpg): каждый предмет в своей клетке одного холста
 export async function libThumbs(canvas, ids, cell = 240, cols = 4) {
@@ -484,7 +462,7 @@ function wallFrame(w) { // правая тройка: x вдоль стены, y
   return { pt: (u, wOff = 0) => ({ x: o.x + dx * u + w.nx * wOff, y: o.y + dz * u + w.nz * wOff }), uOf: p => (p.x - o.x) * dx + (p.y - o.y) * dz, nOf: p => (p.x - o.x) * w.nx + (p.y - o.y) * w.nz, place(obj, u, wOff = 0) { obj.position.set(o.x + dx * u + w.nx * wOff, obj.position.y, o.y + dz * u + w.nz * wOff); obj.quaternion.copy(q); return obj; }, len: w.len };
 }
 
-function roomKind(name) { const n = (name || '').toLowerCase(); if (/зал|гостин|холл|қонақ/.test(n)) return 'hall'; if (/спал|жатын/.test(n)) return 'bed'; if (/кухн|ас үй/.test(n)) return 'kit'; if (/детск|балал/.test(n)) return 'bed'; return 'none'; }
+function roomKind(name) { let n = (name || '').toLowerCase(); n = (L3_ROOMS[n.replace(/( \d+)?( \([^()]*\))*$/, '')] || n).toLowerCase(); if (/зал|гостин|холл|қонақ/.test(n)) return 'hall'; if (/спал|жатын/.test(n)) return 'bed'; if (/кухн|ас үй/.test(n)) return 'kit'; if (/детск|балал/.test(n)) return 'bed'; return 'none'; }
 
 const holePts = h => h.pts || [[h.u0, h.v0], [h.u0, h.v1], [h.u1, h.v1], [h.u1, h.v0]];
 function wallWithHoles(len, holes, mat) { // holes: [{u0,u1,v0,v1}] или {pts} в координатах стены; дыра от пола (v=0) — вырез в контуре
@@ -1051,7 +1029,7 @@ export async function open3D(host, room, prices, opts, onPick) {
   // ---------- своя мебель: выбрать, двигать пальцем, повернуть, перекрасить, удалить (одинаково в Android и iPhone)
   const FS = { mode: fmode, items: ((room.furn && room.furn.items) || []).map(x => ({ ...x })), objs: furnObjs, sel: null, drag: null, menu: false, lib: false, cat: '', cols: false };
   try { FS.tipDone = !!localStorage.getItem('p3f.tip'); } catch (e) { FS.tipDone = false; }
-  const tr = t => (opts.lang === 'kk' && KK3[t]) || t;
+  const li3 = L3_CODES.indexOf(opts.lang), tr = t => (li3 >= 0 && L3[t] && L3[t][li3]) || t;
   const emit = () => opts.onFurn && opts.onFurn({ mode: FS.mode, items: FS.items.map(x => ({ ...x })) });
   const libOf = id => { const it = FS.items.find(i => i.id === id); return it && LIB.find(x => x.id === it.t); };
   const settle = () => { const pend = PEND.splice(0); renderer.shadowMap.needsUpdate = true; kick(); Promise.all(pend).then(() => { if (!my.alive) return; renderer.shadowMap.needsUpdate = true; kick(); }); };

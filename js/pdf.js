@@ -20,19 +20,20 @@ function pdfPage() {
   const c = document.createElement('canvas'); c.width = PDF_W * PDF_K; c.height = PDF_H * PDF_K;
   const g = c.getContext('2d'); g.scale(PDF_K, PDF_K); g.fillStyle = '#fff'; g.fillRect(0, 0, PDF_W, PDF_H); return [c, g];
 }
-function T(g, s, x, y, size, bold, color, align) { s = tr(s); g.font = `${bold ? 700 : 500} ${size}px Manrope,system-ui,-apple-system,sans-serif`; g.fillStyle = color || pdfInk; g.textAlign = align || 'left'; g.textBaseline = 'alphabetic'; g.fillText(s, x, y); return g.measureText(s).width; }
+/** Текст на листе. max — ширина места: длинный перевод рисуется чуть мельче, а не обрезается и не налезает. */
+function T(g, s, x, y, size, bold, color, align, max) { s = tr(s); if (max) { const w = W_(g, s, size, bold); if (w > max) size *= max / w; } g.font = `${bold ? 700 : 500} ${size}px Manrope,system-ui,-apple-system,sans-serif`; g.fillStyle = color || pdfInk; g.textAlign = align || 'left'; g.textBaseline = 'alphabetic'; g.fillText(s, x, y); return g.measureText(s).width; }
 function W_(g, s, size, bold) { s = tr(s); g.font = `${bold ? 700 : 500} ${size}px Manrope,system-ui,-apple-system,sans-serif`; return g.measureText(s).width; }
 function L(g, x1, y1, x2, y2, color, w, dash) { g.save(); g.strokeStyle = color; g.lineWidth = w; if (dash) g.setLineDash(dash); g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke(); g.restore(); }
 
 function pdfHeader(g, e, client) {
   const M = PDF_M; let y = M + 6;
-  T(g, client ? 'Проект натяжного потолка' : 'Замеры для изготовления полотна', M, y + 12, 17, true); y += 22;
+  T(g, client ? 'Проект натяжного потолка' : 'Замеры для изготовления полотна', M, y + 12, 17, true, null, null, PDF_W - 2 * M); y += 22;
   const who = [S.settings.company, S.settings.companyPhone].filter(Boolean).join(', ');
-  T(g, [tr('Дата: ' + new Date().toLocaleDateString('ru-RU')), who ? tr('Мастер: ' + who) : null].filter(Boolean).join('    '), M, y + 10, 10, false, pdfGray); y += 15;
-  if (client) { const cl = [e.client, e.phone, e.address].filter(Boolean).join(', '); if (cl) { T(g, 'Заказчик: ' + cl, M, y + 10, 10, false, pdfGray); y += 15; } }
+  T(g, [tr('Дата: ' + new Date().toLocaleDateString('ru-RU')), who ? tp('Мастер: {0}', who) : null].filter(Boolean).join('    '), M, y + 10, 10, false, pdfGray, null, PDF_W - 2 * M); y += 15;
+  if (client) { const cl = (e.id === DEMO_ID ? [trName(e.client), e.phone, trName(e.address)] : [e.client, e.phone, e.address]).filter(Boolean).join(', '); if (cl) { T(g, tp('Заказчик: {0}', cl), M, y + 10, 10, false, pdfGray, null, PDF_W - 2 * M); y += 15; } }
   L(g, M, y + 4, PDF_W - M, y + 4, pdfGray, 1); return y + 14;
 }
-function pdfFooter(g, text, no, pages) { const M = PDF_M; T(g, text, M, PDF_H - M + 6, 8.5, false, pdfGray); T(g, `Лист ${no} из ${pages}`, PDF_W - M, PDF_H - M + 6, 8.5, false, pdfGray, 'right'); }
+function pdfFooter(g, text, no, pages) { const M = PDF_M; T(g, text, M, PDF_H - M + 6, 8.5, false, pdfGray, null, PDF_W - 2 * M - 12 - W_(g, `Лист ${no} из ${pages}`, 8.5)); T(g, `Лист ${no} из ${pages}`, PDF_W - M, PDF_H - M + 6, 8.5, false, pdfGray, 'right'); }
 const qtyLines = (r, prices) => Calc.lines(r, prices).filter(l => l.qty > 0);
 const qtyText = (q, u) => num(Geo.round(q)) + ' ' + u;
 
@@ -89,38 +90,38 @@ function pdfLegend(g, r, prices, x0, y0) {
 function pdfRoomPage(e, r, prices, no, pages, client) {
   const [c, g] = pdfPage(), M = PDF_M; let y = pdfHeader(g, e, client);
   const cv = prices.find(p => p.id === r.canvasId && p.category === 'CANVAS');
-  T(g, r.name || 'Комната', M, y + 14, 15, true, pdfBlue); if (cv) T(g, 'Полотно: ' + cv.name, PDF_W - M, y + 14, 11, false, null, 'right'); y += 24;
+  T(g, r.name || 'Комната', M, y + 14, 15, true, pdfBlue, null, (PDF_W - 2 * M) * .5); if (cv) T(g, 'Полотно: ' + cv.name, PDF_W - M, y + 14, 11, false, null, 'right', (PDF_W - 2 * M) * .47); y += 24;
   const sh = measureSheet(r);
   if (!sh) { T(g, `Чертёж не нарисован. Площадь ${num(R.area(r))} м², периметр ${num(R.perimeter(r))} м.`, M, y + 12, 11); return c; }
   // длинный список: чертёж чуть меньше, строки плотнее — ни одна стена и ни одна позиция не пропадает
   const items = client ? qtyLines(r, prices) : [], rows = client ? items.length : Math.max(r.shape.length, sh.measured.length + sh.diagonals.length), BH = client ? 330 : 360, room0 = PDF_H - M - 14 - (y + 14 + 22 + 17) - (client ? 26 : 0);
   const boxH = clamp(room0 - rows * 16, 200, BH), st = Math.min(16, (room0 - boxH) / Math.max(1, rows)), fs = Math.min(10.5, st * 0.72);
   const box = { x: M, y, w: PDF_W - 2 * M, h: boxH }; pdfRoom(g, r, prices, box, client); y = box.y + box.h + 14;
-  T(g, `Площадь ${num(sh.area)} м²    Периметр ${num(sh.perimeter)} м    Углов ${r.shape.length}`, M, y + 11, 11, true); y += 22;
+  T(g, `Площадь ${num(sh.area)} м²    Периметр ${num(sh.perimeter)} м    Углов ${r.shape.length}`, M, y + 11, 11, true, null, null, PDF_W - 2 * M); y += 22;
   const colW = (PDF_W - 2 * M) / 3;
-  const table = (x, title, rows) => { let yy = y; T(g, title, x, yy + 11, 11, true); yy += 17; for (const [k, v] of rows) { T(g, k, x, yy + st * .64, fs); T(g, v, x + colW - 22, yy + st * .64, fs, true, null, 'right'); L(g, x, yy + st * .88, x + colW - 22, yy + st * .88, pdfLine, .5); yy += st; } return yy; };
+  const table = (x, title, rows) => { let yy = y; T(g, title, x, yy + 11, 11, true, null, null, colW - 12); yy += 17; for (const [k, v] of rows) { T(g, k, x, yy + st * .64, fs, false, null, null, colW - 30 - W_(g, v, fs, true)); T(g, v, x + colW - 22, yy + st * .64, fs, true, null, 'right'); L(g, x, yy + st * .88, x + colW - 22, yy + st * .88, pdfLine, .5); yy += st; } return yy; };
   if (client) {
     let yy = y; const w2 = PDF_W - 2 * M; T(g, 'Что будет в комнате', M, yy + 11, 11, true); yy += 17;
-    for (const l of items) { const v = qtyText(l.qty, l.unit); let name = l.name; while (W_(g, name, fs) > w2 - W_(g, v, fs, true) - 16 && name.length > 4) name = name.slice(0, -2) + '…'; T(g, name, M, yy + st * .64, fs); T(g, v, M + w2, yy + st * .64, fs, true, null, 'right'); L(g, M, yy + st * .88, M + w2, yy + st * .88, pdfLine, .5); yy += st; }
+    for (const l of items) { const v = qtyText(l.qty, l.unit); let name = tr(l.name); while (W_(g, name, fs) > w2 - W_(g, v, fs, true) - 16 && name.length > 4) name = name.slice(0, -2) + '…'; T(g, name, M, yy + st * .64, fs); T(g, v, M + w2, yy + st * .64, fs, true, null, 'right'); L(g, M, yy + st * .88, M + w2, yy + st * .88, pdfLine, .5); yy += st; }
     pdfLegend(g, r, prices, M, yy + 8); pdfFooter(g, 'Чертёж в масштабе. Цены — в смете у мастера.', no, pages); return c;
   }
   table(M, 'Стены, см', sh.walls.map(([k, v]) => [k, cmTxt(v)]));
   table(M + colW, 'Углы (по чертежу)', sh.angles.map(([k, v]) => [k, num(v) + '°']));
   if (sh.measured.length) table(M + 2 * colW, 'Диагонали, см', sh.measured.map(([k, v]) => [k + ' ' + tr('(замер)'), cmTxt(v)]).concat(sh.diagonals.map(([k, v]) => [k + ' ' + tr('(по чертежу)'), cmTxt(v)])));
   else if (sh.diagonals.length) table(M + 2 * colW, 'Диагонали, см (по чертежу)', sh.diagonals.map(([k, v]) => [k, cmTxt(v)]));
-  else if (r.shape.length > 3) { T(g, 'Диагонали', M + 2 * colW, y + 11, 11, true); ['Чертёж приблизительный —', 'диагонали замерьте', 'на объекте.'].forEach((l, k) => T(g, l, M + 2 * colW, y + 28 + k * 13, 9.5, false, pdfGray)); }
+  else if (r.shape.length > 3) { T(g, 'Диагонали', M + 2 * colW, y + 11, 11, true); ['Чертёж приблизительный —', 'диагонали замерьте', 'на объекте.'].forEach((l, k) => T(g, l, M + 2 * colW, y + 28 + k * 13, 9.5, false, pdfGray, null, colW)); }
   pdfFooter(g, sh.measured.length ? 'Длины стен и диагонали (замер) — как вписал мастер. Чертёж в масштабе, углы — по чертежу.' : 'Длины стен — как вписал мастер. Чертёж в масштабе, углы и диагонали — по чертежу.', no, pages); return c;
 }
 function pdfSummary(e, prices, pages) {
   const [c, g] = pdfPage(), M = PDF_M, w = PDF_W - 2 * M; let y = pdfHeader(g, e, true);
   T(g, 'Итого по проекту', M, y + 14, 15, true, pdfBlue); y += 26;
-  T(g, `Помещений: ${e.rooms.length}    Общая площадь: ${num(Geo.round(e.rooms.reduce((a, r) => a + R.area(r), 0)))} м²    Периметр: ${num(Geo.round(e.rooms.reduce((a, r) => a + R.perimeter(r), 0)))} м`, M, y + 11, 11); y += 22;
+  T(g, `Помещений: ${e.rooms.length}    Общая площадь: ${num(Geo.round(e.rooms.reduce((a, r) => a + R.area(r), 0)))} м²    Периметр: ${num(Geo.round(e.rooms.reduce((a, r) => a + R.perimeter(r), 0)))} м`, M, y + 11, 11, false, null, null, w); y += 22;
   const sum = new Map(); e.rooms.forEach(r => qtyLines(r, prices).forEach(l => { const k = l.name + '\u0001' + l.unit; sum.set(k, (sum.get(k) || 0) + l.qty); }));
   // все комнаты и все позиции помещаются на лист: чем их больше, тем плотнее строки
   const st = Math.min(16, (PDF_H - M - 14 - y - 28) / Math.max(1, e.rooms.length + sum.size)), fs = Math.min(10.5, st * 0.72);
-  for (const r of e.rooms) { T(g, `${r.name}: ${num(R.area(r))} м², периметр ${num(R.perimeter(r))} м`, M, y + st * .64, fs); y += st; }
+  for (const r of e.rooms) { T(g, `${r.name}: ${num(R.area(r))} м², периметр ${num(R.perimeter(r))} м`, M, y + st * .64, fs, false, null, null, w); y += st; }
   y += 10; T(g, 'Количество', M, y + 11, 12, true); y += 18;
-  for (const [k, q] of sum) { const [n, u] = k.split('\u0001'); T(g, n, M, y + st * .64, fs); T(g, qtyText(q, u), M + w, y + st * .64, fs, true, null, 'right'); L(g, M, y + st * .88, M + w, y + st * .88, pdfLine, .5); y += st; }
+  for (const [k, q] of sum) { const [n, u] = k.split('\u0001'); T(g, n, M, y + st * .64, fs, false, null, null, w - 12 - W_(g, qtyText(q, u), fs, true)); T(g, qtyText(q, u), M + w, y + st * .64, fs, true, null, 'right'); L(g, M, y + st * .88, M + w, y + st * .88, pdfLine, .5); y += st; }
   pdfFooter(g, 'Цены — в смете у мастера.', pages, pages); return c;
 }
 

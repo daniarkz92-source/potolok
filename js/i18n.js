@@ -966,29 +966,189 @@ const KK = {
 "Код не подходит. Проверьте, что он скопирован целиком и выдан для кода {0}": "Код сәйкес келмейді. Оның толық көшірілгенін және {0} коды үшін берілгенін тексеріңіз",
 "Считать за метр (а не за штуку)": "Метрмен есептеу (данамен емес)"
 };
-const KK_PAT = Object.keys(KK).filter(k => /\{\d\}/.test(k)).sort((a, b) => b.length - a.length).map(k => {
-  const ids = [...k.matchAll(/\{(\d)\}/g)].map(m => +m[1]);
-  const re = new RegExp('^' + k.split(/\{\d\}/).map(s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('(.+?)') + '$', 's');
-  return [k === '{0} за {1}' ? /^([^а-яё]*₸) за (.+)$/is : re, ids, KK[k]]; // только цена «… ₸ за м», а не название «Линия, за метр»
+// 3.38: названия прайса по умолчанию, единицы и короткие слова
+Object.assign(KK, {
+"Матовое белое": "Күңгірт ақ",
+"Глянцевое": "Жылтыр",
+"Сатиновое": "Сатин",
+"Цветное (матовое/глянец)": "Түрлі түсті (күңгірт/жылтыр)",
+"Чёрный глянец": "Қара жылтыр",
+"Тканевое (Descor/Clipso)": "Мата (Descor/Clipso)",
+"Теневой профиль ПВХ": "Көлеңкелі профиль ПВХ",
+"Теневой профиль алюминиевый": "Көлеңкелі профиль алюминий",
+"Парящий профиль с LED-подсветкой": "Қалқымалы профиль LED жарығымен",
+"Вставка-заглушка белая": "Ақ бітеуіш қыстырма",
+"Вставка цветная": "Түрлі түсті қыстырма",
+"Подшторник МДФ": "Перде ұстағыш МДФ",
+"Подшторник евробрус": "Перде ұстағыш еуроағаш",
+"ПК-профиль ПВХ (скрытый карниз)": "ПК профиль ПВХ (жасырын карниз)",
+"ПК-профиль алюминиевый (скрытый карниз)": "ПК профиль алюминий (жасырын карниз)",
+"Софит точечный GX53 (с установкой)": "Софит нүктелік GX53 (орнатумен)",
+"Софит LED встраиваемый (с установкой)": "Софит LED кіріктірілген (орнатумен)",
+"Софит двойной (с установкой)": "Софит қос (орнатумен)",
+"Софит квадратный (с установкой)": "Софит шаршы (орнатумен)",
+"Софит встроенный BH10 (с установкой)": "Софит кіріктірілген BH10 (орнатумен)",
+"Установка люстры (закладная)": "Аспашам орнату (бекітпе)",
+"Световая линия, за метр": "Жарық сызығы, метріне",
+"Магнитный трек для стаканчиков, за метр": "Стақан шамдарға арналған магнитті трек, метріне",
+"Светильник-стаканчик на трек": "Трекке арналған стақан шам",
+"Накладной магнитный трек, за метр": "Үстіне бекітілетін магнитті трек, метріне",
+"Линейный светильник на трек": "Трекке арналған сызықтық шам",
+"Встроенная вытяжка (кольцо)": "Кіріктірілген ауа сорғыш (сақина)",
+"Обвод трубы": "Құбырды айналдыру",
+"Дополнительный угол (свыше 4)": "Қосымша бұрыш (4-тен артық)",
+"Скрытый карниз, за метр": "Жасырын карниз, метріне",
+"Монтаж по плитке, за метр": "Плитка бойынша монтаж, метріне",
+"м²": "м²",
+"м.п.": "қ.м",
+"шт": "дана",
+"компл.": "жин.",
+"м": "м",
+"см": "см",
+"мм": "мм",
+"за метр": "метріне",
+"за {0}": "{0} үшін",
+"Компания": "Компания",
+"фото": "фото",
+"файл": "файл",
+"цвет": "түс",
+"Монтаж:": "Монтаж:",
+"Монтаж: {0}": "Монтаж: {0}",
+"Г-образная": "Г-тәрізді",
+"П-образная": "П-тәрізді",
+"Скошенный угол": "Қиғаш бұрыш",
+"С эркером": "Эркермен",
+"да": "иә",
+"нет": "жоқ",
+"Стандартный багет": "Стандартты багет",
+"Цена, {0}": "Бағасы, {0}",
+"Светильников: {0}": "Шамдар: {0}",
+"Копия «Потолок»": "«Потолок» көшірмесі",
+"{0} дн.": "{0} күн",
+"Показаны первые 300 из {0}. Уточните поиск.": "{0} ішінен алғашқы 300 көрсетілді. Іздеуді нақтылаңыз.",
+"{0} тов.": "{0} тауар",
+"Разница: {0}": "Айырмасы: {0}",
+"Заказ в магазин «{0}»": "«{0}» дүкеніне тапсырыс",
+"от {0}": "{0} бастап",
+"(арт. {0})": "(арт. {0})",
+"Нет в вашем прайсе, подскажите замену:": "Сіздің прайсыңызда жоқ, орнына не ұсынасыз:",
+"(товаров магазина в проекте нет)": "(жобада дүкен тауарлары жоқ)",
+"Выберите язык": "Тілді таңдаңыз",
+"Тканевое": "Мата",
+"ПК-профиль ПВХ": "ПК профиль ПВХ",
+"ПК-профиль алюминиевый": "ПК профиль алюминий",
+"Софит точечный GX53": "Софит нүктелік GX53",
+"Софит LED встраиваемый": "Софит LED кіріктірілген",
+"Софит двойной": "Софит қос",
+"Софит квадратный": "Софит шаршы",
+"Софит встроенный BH10": "Софит кіріктірілген BH10",
+"Установка люстры": "Аспашам орнату",
+"Магнитный трек для стаканчиков": "Стақан шамдарға арналған магнитті трек",
+"Накладной магнитный трек": "Үстіне бекітілетін магнитті трек",
+"Дополнительный угол": "Қосымша бұрыш",
+"Скрытый карниз": "Жасырын карниз",
+"Монтаж по плитке": "Плитка бойынша монтаж"
 });
-const isKk = () => S.settings.lang === 'kk';
-function tr(s) {
-  if (!isKk() || !s) return s;
-  const t = s.trim(); if (!t) return s;
-  let v = KK[t];
-  if (v == null) for (const [re, ids, out] of KK_PAT) { const m = t.match(re); if (m) { v = out; ids.forEach((id, i) => { v = v.replace('{' + id + '}', () => KK[m[i + 1]] ?? m[i + 1]); }); break; } }
-  return v == null ? s : s.replace(t, v);
+// комната, созданная на другом языке (копия из Android) — русское название
+const ROOM_RU = {"Кіреберіс": "Прихожая", "Кире бериш": "Прихожая", "Dahliz": "Прихожая", "Даҳлез": "Прихожая", "Girelge": "Прихожая", "Dəhliz": "Прихожая", "Նախասրահ": "Прихожая", "Пярэдні пакой": "Прихожая", "Hol": "Прихожая", "Қонақ бөлме": "Зал", "Mehmonxona": "Зал", "Меҳмонхона": "Зал", "Zal": "Зал", "Հյուրասենյակ": "Зал", "Зала": "Зал", "Living": "Зал", "Ас үй": "Кухня", "Ашкана": "Кухня", "Oshxona": "Кухня", "Ошхона": "Кухня", "Aşhana": "Кухня", "Mətbəx": "Кухня", "Խոհանոց": "Кухня", "Bucătărie": "Кухня", "Жатын бөлме": "Спальня", "Уктоочу бөлмө": "Спальня", "Yotoqxona": "Спальня", "Хонаи хоб": "Спальня", "Ýatylýan otag": "Спальня", "Yataq otağı": "Спальня", "Ննջասենյակ": "Спальня", "Dormitor": "Спальня", "Балалар бөлмесі": "Детская", "Балдар бөлмөсү": "Детская", "Bolalar xonasi": "Детская", "Ҳуҷраи кӯдакон": "Детская", "Çagalar otagy": "Детская", "Uşaq otağı": "Детская", "Մանկական": "Детская", "Дзіцячая": "Детская", "Camera copiilor": "Детская", "Balkon": "Балкон", "Պատշգամբ": "Балкон", "Balcon": "Балкон", "Дәретхана": "Туалет", "Дааратана": "Туалет", "Hojatxona": "Туалет", "Ҳоҷатхона": "Туалет", "Hajathana": "Туалет", "Tualet": "Туалет", "Սանհանգույց": "Туалет", "Toaletă": "Туалет", "Жуынатын бөлме": "Ванная", "Ванна бөлмөсү": "Ванная", "Hammom": "Ванная", "Ҳаммом": "Ванная", "Hammam": "Ванная", "Hamam": "Ванная", "Լոգարան": "Ванная", "Baie": "Ванная", "Киім бөлмесі": "Гардероб", "Garderob": "Гардероб", "Qarderob": "Гардероб", "Հանդերձարան": "Гардероб", "Гардэроб": "Гардероб", "Garderobă": "Гардероб", "Дәліз": "Коридор", "Koridor": "Коридор", "Միջանցք": "Коридор", "Калідор": "Коридор", "Coridor": "Коридор"};
+
+// ---------- языки ----------
+// Список с флагами (img/flags/<код>.png). Русский — исходный, казахский — здесь, остальные — js/lang/<код>.js (грузятся при выборе, лежат в офлайн-кэше).
+const LANGS = [['ru', 'Русский', 'Россия'], ['kk', 'Қазақша', 'Қазақстан'], ['ky', 'Кыргызча', 'Кыргызстан'], ['uz', 'Oʻzbekcha', 'Oʻzbekiston'], ['tg', 'Тоҷикӣ', 'Тоҷикистон'],
+  ['tk', 'Türkmençe', 'Türkmenistan'], ['az', 'Azərbaycanca', 'Azərbaycan'], ['hy', 'Հայերեն', 'Հայաստան'], ['be', 'Беларуская', 'Беларусь'], ['ro', 'Română', 'Moldova']];
+const LANG_V = '?v=41';
+const curLang = () => LANGS.some(l => l[0] === S.settings.lang) ? S.settings.lang : 'ru';
+const CYR = /[а-яёәіңғүұқөһўҳҷӣӯ]/i, UNITS = ['м²', 'м.п.', 'шт', 'компл.', 'см', 'мм', 'м'];
+let D = new Map(), PAT = [], TC = new Map(), dLang = 'ru';
+
+/** Включить словарь языка (файл уже загружен). */
+function setDict(lang) {
+  dLang = lang; TC = new Map();
+  if (lang === 'ru') { D = new Map(); PAT = []; }
+  else {
+    D = lang === 'kk' ? new Map(Object.entries(KK)) : new Map(LANG_KEYS.map((k, i) => [k, LANG_VAL[lang][i]]).filter(x => x[1] != null));
+    // шаблоны со словами; «{0} м», «{0}/шт» и подобные переводит units()
+    PAT = [...D.keys()].filter(k => /\{\d\}/.test(k) && CYR.test(k.replace(/\{\d\}/g, ' ').replace(/(^|[^а-яё])(м\.п\.|м²|шт|м)(?![а-яё])/gi, '$1'))).sort((a, b) => b.length - a.length).map(k => {
+      const ids = [...k.matchAll(/\{(\d)\}/g)].map(m => +m[1]);
+      const re = new RegExp('^' + k.split(/\{\d\}/).map(s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('(.+?)') + '$', 's');
+      return [k === '{0} за {1}' ? /^([^а-яё]*₸) за (.+)$/is : re, ids, D.get(k)]; // только цена «… ₸ за м», а не название «Линия, за метр»
+    });
+  }
+  document.documentElement.lang = lang;
 }
+/** Загрузить файл языка и включить его; ok(true) — получилось. */
+function loadLang(lang, ok) {
+  if (lang === 'ru' || lang === 'kk') { setDict(lang); return ok(true); }
+  const add = (src, next) => { const e = document.createElement('script'); e.src = src + LANG_V; e.onload = next; e.onerror = () => { e.remove(); ok(false); }; document.head.appendChild(e); };
+  const fin = () => { setDict(lang); ok(true); };
+  const val = () => LANG_VAL[lang] ? fin() : add('js/lang/' + lang + '.js', fin);
+  typeof LANG_KEYS === 'undefined' ? add('js/lang/keys.js', val) : val();
+}
+/** Выбор в списке: сначала словарь, потом экран рисуется заново. */
+function pickLang(lang, done) {
+  if (lang === curLang() && lang === dLang) return done && done();
+  loadLang(lang, ok => { if (!ok) return toast('Нет связи с сервером. Проверьте интернет.'); S.settings.lang = lang; saveLocal(); render(); done && done(); });
+}
+const flagImg = (code, w) => `<img class="flag" src="img/flags/${code}.png" width="${w}" height="${Math.round(w * .75)}" alt="">`;
+const langBtn = () => `<button class="ib" data-a="lang" aria-label="Выберите язык">${flagImg(curLang(), 28)}</button>`;
+const langRow = () => { const l = LANGS.find(x => x[0] === curLang()); return `<button class="langrow" data-a="lang" data-l="lang">${flagImg(l[0], 34)}<b class="f1">${l[1]}</b><span>▾</span></button>`; };
+function langSheet(done) {
+  const cur = curLang();
+  const m = sheet(`<h3>Выберите язык</h3><div class="langs">${LANGS.map(([c, t, n]) => `<div class="ch ${c === cur ? 'on' : ''}" data-s="${c}" data-lang="${c}">${flagImg(c, 44)}<span class="f1"><b>${t}</b><br><span class="sm">${n}</span></span>${c === cur ? '<b>✓</b>' : ''}</div>`).join('')}</div><button class="btn t" data-s="x">Закрыть</button>`,
+    (k, close) => { close(); if (k !== 'x') pickLang(k, done); });
+  m.style.zIndex = 60; m.querySelector('.ch.on')?.scrollIntoView({ block: 'center' });
+}
+
+// ---------- перевод строки ----------
+const isTr = () => dLang !== 'ru';
+/** Название из данных (прайс, комната, единица): перевод или null, если это своё название мастера. */
+function trWord(t) {
+  const v = D.get(t); if (v != null) return v;
+  const m = t.match(/^(.+?)( \d+)?((?: \([^()]+\))*)$/); if (!m || (!m[2] && !m[3] && !ROOM_RU[m[1]])) return null;
+  const ru = ROOM_RU[m[1]] || (ROOM_TYPES.includes(m[1]) ? m[1] : null); if (!ru || D.get(ru) == null) return null;
+  return D.get(ru) + (m[2] || '') + (m[3] || '').replace(/\(копия\)|\(көшірме\)/g, () => D.get('(копия)') || '(копия)');
+}
+const units = t => t.replace(/([\d₸*]\s?(?:\/\s?|за )?|^\/\s?|^)(м\.п\.|м²|компл\.|шт|см|мм|м)(?![а-яёa-z²])/gi, (x, a, u) => a + (D.get(u) || u));
+function trPlain(t, deep) {
+  let v = trWord(t), m; if (v != null) return v;
+  if ((m = t.match(/^(.+) ▾$/s))) return trPlain(m[1], deep) + ' ▾';
+  if ((m = t.match(/^([^\p{L}\p{N}«»(\[+−–—-]+ )(.+)$/su))) return m[1] + trPlain(m[2], deep); // «🛋 Мебель»
+  if ((m = t.match(/^(.+?) \(([^()]*)\)$/s)) && (v = trWord(m[1])) != null) return v + ' (' + trPlain(m[2], true) + ')'; // «Софиты и светильники (12)»
+  if (/^[а-яё]/.test(t) && (v = D.get(t[0].toUpperCase() + t.slice(1))) != null) return v[0].toLowerCase() + v.slice(1);
+  if (deep) for (const [re, ids, out] of PAT) { m = t.match(re); if (m) { v = out; ids.forEach((id, i) => { v = v.replace('{' + id + '}', () => trPlain(m[i + 1].trim(), false)); }); return v; } }
+  if ((m = t.match(/^арт\. (.+)$/)) && D.get('(арт. {0})')) return tp('(арт. {0})', m[1]).slice(1, -1);
+  // несколько предложений подряд, потом составная строка: «Глянцевое — 3 500 ₸/м²», «5 пом. · 20 м²»
+  const by = (parts, sep) => parts.map((p, i) => i % 2 ? (sep || p) : p.trim() ? p.replace(p.trim(), () => trPlain(p.trim(), true)) : p).join('');
+  let parts = t.replace(/([.!?…]) (?=[А-ЯЁ«])/g, '$1\u0001').split(/(\u0001)/); if (parts.length > 1) return by(parts, ' ');
+  parts = t.split(/( — | · |: |\n| {2,}| × )/); if (parts.length > 1) return by(parts);
+  return units(t);
+}
+function tr(s) {
+  if (!isTr() || !s) return s;
+  const t = s.trim(); if (!t || !CYR.test(t)) return s;
+  let v = TC.get(t); if (v === undefined) { v = trPlain(t, true); if (TC.size > 3000) TC.clear(); TC.set(t, v); }
+  return v === t ? s : s.replace(t, () => v);
+}
+/** Строка с подстановками: tp('Заказ в магазин «{0}»', имя) — имя не переводится. */
+const tp = (ru, ...a) => { let v = isTr() && D.get(ru) || ru; a.forEach((x, i) => { v = v.replace('{' + i + '}', () => x); }); return v; };
+/** Название для поля ввода: обычные названия переведены, свои — как есть. */
+const trName = s => { if (!s || !isTr()) return s; const v = trWord(s.trim()); return v == null ? s : v; };
+/** Единица, вписанная на языке приложения, — обратно в исходную. */
+const unitBack = u => isTr() && UNITS.find(k => D.get(k) === u) || u;
 function trNode(root) {
-  if (!isKk()) return;
+  if (!isTr()) return;
   if (root.nodeType === 3) { const v = tr(root.nodeValue); if (v !== root.nodeValue) root.nodeValue = v; return; }
-  if (root.nodeType !== 1 || root.tagName === 'SCRIPT' || root.tagName === 'STYLE' || root.tagName === 'TEXTAREA') return;
+  if (root.nodeType !== 1 || root.tagName === 'SCRIPT' || root.tagName === 'STYLE' || root.tagName === 'TEXTAREA' && !root.placeholder || root.classList?.contains('langs')) return;
   for (const a of ['placeholder', 'aria-label', 'title']) { const v = root.getAttribute?.(a); if (v) { const t = tr(v); if (t !== v) root.setAttribute(a, t); } }
+  if (root.tagName === 'TEXTAREA') return;
   if (root.tagName === 'INPUT' && (root.type === 'button' || root.type === 'submit')) root.value = tr(root.value);
   for (const c of root.childNodes) trNode(c);
 }
-new MutationObserver(ms => { if (!isKk()) return; for (const m of ms) m.addedNodes.forEach(trNode); }).observe(document.body, { childList: true, subtree: true });
+new MutationObserver(ms => { if (!isTr()) return; for (const m of ms) m.addedNodes.forEach(trNode); }).observe(document.body, { childList: true, subtree: true });
 // подписи на чертежах и в PDF тоже переводятся
 { const P2 = CanvasRenderingContext2D.prototype, f = P2.fillText, mt = P2.measureText;
   P2.fillText = function (t, ...a) { return f.call(this, tr(String(t)), ...a); };
   P2.measureText = function (t) { return mt.call(this, tr(String(t))); }; }
+// при открытии: русский и казахский — сразу, остальные словари дописываются в страницу до первого показа
+if (curLang() === 'kk') setDict('kk');
+else if (curLang() !== 'ru') document.write(`<script src="js/lang/keys.js${LANG_V}"><\/script><script src="js/lang/${curLang()}.js${LANG_V}"><\/script><script>typeof LANG_KEYS!=='undefined'&&LANG_VAL[curLang()]&&setDict(curLang())<\/script>`);
