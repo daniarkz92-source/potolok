@@ -32,7 +32,7 @@ async function coCheck(force){const co=LIC.co;if(!co||coBusy||typeof KAPI==='und
  saveLic();await evalLic();if(was!==licState.kind){document.querySelector('.mask')?.remove();render()}
  else if(force)toast(r.status==='pending'?'Директор ещё не разрешил':'Проверено')}
 async function coJoin(root,close){const v=k=>root.querySelector(k)?.value.trim()||'';const code=[...v('#coIn').toUpperCase()].filter(c=>LABC.includes(c)).join('');
- const name=v('#coName'),phone=v('#coPhone'),err=root.querySelector('#coErr');err.textContent='';
+ const name=v('#coName'),phone=telVal(root.querySelector('#coPhone')),err=root.querySelector('#coErr');err.textContent='';
  if(code.length!==6){err.textContent='Код компании — 6 знаков, например 5PD-88R';return}if(!name){err.textContent='Впишите своё имя';return}
  const r=await KAPI.post('join',{code,dev:LIC.dev,name,phone,plat:'ios'});
  if(!r.ok){err.textContent=r.error==='net'?'Нет связи с сервером. Проверьте интернет.':'Не получилось отправить заявку';return}
@@ -49,7 +49,7 @@ function coForm(){const co=LIC.co;
  <span class="sm">Если вы работаете в компании, которая купила ключи: впишите код компании от директора. Директор разрешит, и приложение заработает.</span>
  <input class="in" id="coIn" placeholder="Код компании, например 5PD-88R" autocomplete="off" autocapitalize="characters" spellcheck="false" value="${co?coFmt(co.code):''}">
  <input class="in" id="coName" placeholder="Ваше имя" autocomplete="name" value="${esc(co?.name||'')}">
- <input class="in phone" id="coPhone" placeholder="Телефон" inputmode="tel" autocomplete="tel" value="${esc(co?.phone||'')}">
+ <label class="fld">Телефон${telField('id="coPhone" autocomplete="tel"',co?.phone||'')}</label>
  <button class="btn p" data-l="coJoin">Отправить заявку</button><div class="sm" id="coErr" style="min-height:1.3em;color:var(--red)"></div></details>`}
 function coSheet(){sheet(`<h3>Ключ компании</h3>${coForm()}<button class="btn r" data-s="x">Закрыть</button>`,(k,close)=>close());
  const m=document.querySelector('.mask');m.addEventListener('click',ev=>{const b=ev.target.closest('[data-l]');if(b)licClick(b.dataset.l,m,()=>m.remove())})}
@@ -63,7 +63,7 @@ async function evalLic(){const d=Math.max(dayNow(),LIC.maxDay);let paid=null;if(
  else if(d<LIC.first+trialDays())licState={kind:'trial',left:LIC.first+trialDays()-d,till:LIC.first+trialDays()-1};
  else licState={kind:'locked',expired:!!paid};
  if(licState.kind==='locked'){const l=document.querySelector('.lock');if(l&&l.dataset.co!==coKey())l.remove();showLock()}else document.querySelector('.lock')?.remove();
- const b=document.getElementById('licb');if(b)b.outerHTML=licBanner()}
+ const b=document.getElementById('licb');if(b)b.outerHTML=licBanner();if(licState.kind!=='locked')setTimeout(firstCountry,400)}
 const coKey=()=>LIC.co?LIC.co.st+'|'+LIC.co.leaseOk:'';
 function licText(){const s=licState;return s.kind==='company'?`<span>Ключ компании «${esc(s.name)}»</span>`:s.kind==='full'?'<span>Активировано навсегда</span>':s.kind==='paid'?`<span>Лицензия до ${dayFmt(s.till)}</span>`:s.kind==='trial'?`<span>Пробная версия: осталось ${s.left} дн.</span>`:'<span>Не активировано</span>'}
 function licBanner(){const s=licState;if(s.kind==='full'||s.kind==='company')return'<span id="licb"></span>';
@@ -76,7 +76,7 @@ function codeForm(){return`${LIC.co&&LIC.co.st==='pending'?'':'<button class="bt
  <button class="btn t" data-l="copyDev">${I.copy}Скопировать код телефона</button></div>${sellerBox('Здравствуйте! Нужен код для приложения «Потолок» (iPhone). Код телефона: '+devFmt())}
  <div class="col" style="gap:6px"><span class="b">2. Вставьте код, который пришлёт продавец</span><textarea class="in" id="licIn" rows="3" placeholder="P…" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
  <button class="btn p" data-l="activate">Активировать</button><div class="sm" id="licErr" style="min-height:1.3em;color:var(--red)"></div></div>${coForm()}`}
-async function licClick(k,root,close){if(k==='lang'){langSheet(()=>{if(root.classList.contains('lock')){root.remove();showLock()}});return}
+async function licClick(k,root,close){if(k==='lang'){langSheet(()=>{if(root.classList.contains('lock')){root.remove();showLock()}askCountry()});return}
  if(k==='coOpen'){const d=root.querySelector('details');if(d){d.open=true;d.scrollIntoView({behavior:'smooth'});d.querySelector('#coIn')?.focus()}return}
  if(k==='coJoin'){await coJoin(root,close);return}
  if(k==='coCheck'){await coCheck(true);if(LIC.co&&LIC.co.st==='pending'&&root.classList.contains('mask')){}return}

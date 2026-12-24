@@ -606,26 +606,96 @@ document.addEventListener('input', ev => {
   try { el.setSelectionRange(p, p); } catch (e) { }
 });
 
-// ---------- телефон клиента: маска +7 (7__) ___-__-__, вводятся только цифры ----------
-const phoneDigits = (s, masked) => {
-  s = String(s || '').trim(); if (masked && s.startsWith('+7')) s = s.slice(2);
-  let d = s.replace(/\D/g, '');
-  if (!masked && d.length === 11 && (d[0] === '7' || d[0] === '8')) d = d.slice(1);
-  else if (d[0] === '8') d = d.slice(1);
-  return d.slice(0, 10);
-};
-const phoneFmtD = d => { if (!d) return ''; let s = '+7 (' + d.slice(0, 3); if (d.length > 3) s += ') ' + d.slice(3, 6); if (d.length > 6) s += '-' + d.slice(6, 8); if (d.length > 8) s += '-' + d.slice(8, 10); return s; };
-/** Для показа сохранённого номера: если это казахстанский номер — в маске, иначе как записан. */
-const phoneTxt = s => { const raw = String(s || ''), d = phoneDigits(raw, raw.trim().startsWith('+7')); return d.length === 10 ? phoneFmtD(d) : raw; };
-document.addEventListener('focusin', ev => { const el = ev.target; if (!el.classList || !el.classList.contains('phone')) return; el._pd = phoneDigits(el.value, el.value.trim().startsWith('+7')); if (!el.value) { el.value = '+7 ('; try { el.setSelectionRange(4, 4); } catch (e) { } } });
-document.addEventListener('focusout', ev => { const el = ev.target; if (el.classList && el.classList.contains('phone') && !phoneDigits(el.value, true)) { el.value = ''; el.dispatchEvent(new Event('input', { bubbles: true })); } });
+// ---------- страна (3.40): формат телефона, валюта, пример проекта; язык выбирается отдельно. Как data/Countries.kt в Android ----------
+// код, название, флаг/язык, код набора, вид номера, валюта кириллицей и латиницей, столица, номер примера, что набирают перед номером внутри страны
+const COUNTRIES = [
+  ['AZ', 'Азербайджан', 'az', '994', '+994 __ ___ __ __', '₼', '₼', 'Баку', '+994 50 000 00 00', '0'],
+  ['AM', 'Армения', 'hy', '374', '+374 __ ______', '֏', '֏', 'Ереван', '+374 77 000000', '0'],
+  ['BY', 'Беларусь', 'be', '375', '+375 __ ___-__-__', 'Br', 'Br', 'Минск', '+375 29 000-00-00', '80'],
+  ['KZ', 'Казахстан', 'kk', '7', '+7 (___) ___-__-__', '₸', '₸', 'Астана', '+7 (701) 000-00-00', ''],
+  ['KG', 'Кыргызстан', 'ky', '996', '+996 ___ ___ ___', 'сом', 'som', 'Бишкек', '+996 700 000 000', '0'],
+  ['MD', 'Молдова', 'ro', '373', '+373 __ ___ ___', 'лей', 'lei', 'Кишинёв', '+373 62 000 000', '0'],
+  ['RU', 'Россия', 'ru', '7', '+7 (___) ___-__-__', '₽', '₽', 'Москва', '+7 (900) 000-00-00', ''],
+  ['TJ', 'Таджикистан', 'tg', '992', '+992 __ ___ ____', 'сомони', 'somoni', 'Душанбе', '+992 91 000 0000', ''],
+  ['TM', 'Туркменистан', 'tk', '993', '+993 __ __-__-__', 'манат', 'manat', 'Ашхабад', '+993 65 00-00-00', '8'],
+  ['UZ', 'Узбекистан', 'uz', '998', '+998 __ ___ __ __', 'сум', 'so‘m', 'Ташкент', '+998 90 000 00 00', ''],
+].map(([code, name, lang, dial, mask, cur, curLat, city, demo, trunk]) => ({ code, name, lang, dial, mask, cur, curLat, city, demo, trunk, len: mask.split('_').length - 1, head: mask.slice(0, mask.indexOf('_')) }));
+const CC = c => COUNTRIES.find(x => x.code === c);
+const LATIN = ['uz', 'tk', 'az', 'ro', 'hy'];
+const curOf = (c, lang) => LATIN.includes(lang) ? c.curLat : c.cur;
+const curOwn = (c, v) => v === c.cur || v === c.curLat;
+const ZONES = { KZ: 'Almaty Qyzylorda Qostanay Aqtobe Aqtau Atyrau Oral', KG: 'Bishkek', UZ: 'Tashkent Samarkand', TJ: 'Dushanbe', TM: 'Ashgabat', AZ: 'Baku', AM: 'Yerevan', BY: 'Minsk', MD: 'Chisinau Tiraspol',
+  RU: 'Moscow Kaliningrad Samara Saratov Volgograd Astrakhan Ulyanovsk Kirov Yekaterinburg Omsk Novosibirsk Barnaul Tomsk Novokuznetsk Krasnoyarsk Irkutsk Chita Yakutsk Vladivostok Khandyga Ust-Nera Sakhalin Magadan Srednekolymsk Kamchatka Anadyr' };
+/** Страна нового телефона: часовой пояс, регион, язык. */
+function guessCountry(zone, region, lang) {
+  const z = String(zone || '').split('/').pop(), k = Object.keys(ZONES).find(c => ZONES[c].split(' ').includes(z));
+  return CC(k) || CC(String(region || '').toUpperCase()) || COUNTRIES.find(c => c.lang === lang && lang !== 'ru') || CC('KZ');
+}
+/** Страна мастера: пусто — Казахстан (так было до 3.40), 'ask' — новая установка, ещё не подтверждена. */
+const homeC = () => { const c = typeof S === 'undefined' ? '' : S.settings.country; if (c !== 'ask') return CC(c) || CC('KZ');
+  let z = ''; try { z = Intl.DateTimeFormat().resolvedOptions().timeZone; } catch (e) { } return guessCountry(z, (navigator.language || '').split('-')[1], S.settings.lang); };
+
+// ---------- телефон: вписываются только цифры, вид номера — по стране ----------
+const telFmt = (c, d) => { if (!d) return ''; let o = '', i = 0; for (const ch of c.mask) { if (ch !== '_') o += ch; else { if (i >= d.length) break; o += d[i++]; if (i === d.length) break; } } return o; };
+const plus7 = n => n.length > 10 ? null : { c: CC(n[0] === '7' ? 'KZ' : 'RU'), d: n };
+/** Разобрать номер из любой записи (номер без кода — страны home); null — не похоже, оставляем как записан. */
+function telParse(s, home) {
+  s = String(s || ''); home = home || homeC(); const d = s.replace(/\D/g, ''); if (!d) return null;
+  const ab = COUNTRIES.find(c => c.dial !== '7' && d.startsWith(c.dial));
+  if (s.trim()[0] === '+') return d[0] === '7' ? plus7(d.slice(1)) : ab && d.length - ab.dial.length <= ab.len ? { c: ab, d: d.slice(ab.dial.length) } : null;
+  if (home.dial !== '7') {
+    if (d.length === home.len) return { c: home, d };
+    if (home.trunk && d.length === home.len + home.trunk.length && d.startsWith(home.trunk)) return { c: home, d: d.slice(home.trunk.length) };
+  }
+  if (d.length === 11 && /^[78]/.test(d)) return plus7(d.slice(1));
+  if (ab && d.length === ab.dial.length + ab.len) return { c: ab, d: d.slice(ab.dial.length) };
+  if (home.dial === '7') { if (d.length === 10) return plus7(d); if (home.code === 'KZ' && d.length === 9) return { c: home, d: '7' + d }; }
+  return null;
+}
+/** Для показа сохранённого номера: в шаблоне своей страны, иначе как записан. */
+const phoneTxt = s => { const p = telParse(s); return p && p.d.length === p.c.len ? telFmt(p.c, p.d) : String(s || ''); };
+/** Поле телефона с флагом страны; attrs — свои атрибуты input. */
+const telField = (attrs, value) => { const v = phoneTxt(value), p = v ? telParse(v) : { c: homeC() }, c = p ? p.c : null;
+  return `<span class="tel"><span class="telc" role="button" tabindex="0" aria-label="Выберите страну">${telFlag(c)}</span><input class="in phone" type="tel" inputmode="tel" data-cc="${c ? c.code : ''}" placeholder="${telHint(c)}" ${attrs} value="${esc(v)}"></span>`; };
+const telHint = c => !c ? '+…' : c.code === 'KZ' ? '+7 (7__) ___-__-__' : c.mask;
+const telFlag = c => (c ? flagImg(c.lang, 26) : '<b>+…</b>') + '<i>▾</i>';
+const telDigits = (c, v) => { v = v.trim(); return (v.startsWith(c.head.trim()) ? v.slice(c.head.trim().length) : v.startsWith('+' + c.dial) ? v.slice(c.dial.length + 1) : v).replace(/\D/g, ''); };
+function telSet(el, c) { el.dataset.cc = c ? c.code : ''; el.placeholder = telHint(c); const b = el.parentNode.querySelector('.telc'); if (b) b.innerHTML = telFlag(c); }
+const isTel = el => el.classList && el.classList.contains('phone');
+document.addEventListener('focusin', ev => { const el = ev.target, c = isTel(el) && CC(el.dataset.cc); if (!c) return; el._pd = telDigits(c, el.value); if (!el.value) { el.value = c.head; try { el.setSelectionRange(c.head.length, c.head.length); } catch (e) { } } });
+document.addEventListener('focusout', ev => { const el = ev.target, c = isTel(el) && CC(el.dataset.cc); if (c && el.value && !telDigits(c, el.value)) { el.value = ''; el.dispatchEvent(new Event('input', { bubbles: true })); } });
 document.addEventListener('input', ev => {
-  const el = ev.target; if (!el.classList || !el.classList.contains('phone') || !el.value) return;
-  const v = el.value, pos = el.selectionStart ?? v.length, masked = v.trim().startsWith('+7');
-  let before = phoneDigits(v.slice(0, pos), masked).length, d = phoneDigits(v, masked);
-  // стёрли скобку, пробел или дефис — стираем цифру перед ним
-  if (ev.inputType === 'deleteContentBackward' && el._pd === d && before > 0) { d = d.slice(0, before - 1) + d.slice(before); before--; }
-  const nv = phoneFmtD(d) || (masked ? '+7 (' : ''); el.value = nv; el._pd = d;
-  let p = nv.length; if (before < d.length) { let k = 0; p = 4; while (p < nv.length && k < before) { if (/\d/.test(nv[p])) k++; p++; } }
-  try { el.setSelectionRange(p, p); } catch (e) { }
+  const el = ev.target; let c = isTel(el) && CC(el.dataset.cc); if (!c || !el.value) return;
+  const v = el.value, pos = el.selectionStart ?? v.length;
+  let before = telDigits(c, v.slice(0, pos)).length, d = telDigits(c, v);
+  // вставили целый номер, может быть другой страны
+  const raw = v.startsWith(c.head) ? v.slice(c.head.length) : v, n = raw.replace(/\D/g, '');
+  const p = (raw.trim()[0] === '+' || n.length > c.len + 1 || !v.startsWith(c.head.trim())) && n.length >= 8 ? telParse(raw, c) : null;
+  if (p) { c = p.c; d = p.d; before = d.length; }
+  else {
+    // набрали с 0 или 8 впереди
+    if (c.trunk && d.startsWith(c.trunk)) { d = d.slice(c.trunk.length); before = Math.max(0, before - c.trunk.length); }
+    if (c.code === 'KZ' && d[0] === '8') { d = d.slice(1); before = Math.max(0, before - 1); }
+    if (c.dial === '7' && d.length === 11 && /^[78]/.test(d)) { d = d.slice(1); before = Math.max(0, before - 1); }
+    else if (d.length > c.len) d = (el._pd || '').length === c.len ? el._pd : d.slice(0, c.len);
+    // стёрли скобку, пробел или дефис — стираем цифру перед ним
+    if (ev.inputType === 'deleteContentBackward' && el._pd === d && before > 0) { d = d.slice(0, before - 1) + d.slice(before); before--; }
+  }
+  if (c.dial === '7' && d.length === 10) c = plus7(d).c; // 7xx — Казахстан, остальные — Россия
+  if (c.code !== el.dataset.cc) telSet(el, c);
+  const nv = telFmt(c, d) || c.head; el.value = nv; el._pd = d;
+  let q = nv.length; if (before < d.length) { let k = 0; q = c.head.length; while (q < nv.length && k < before) { if (/\d/.test(nv[q])) k++; q++; } }
+  try { el.setSelectionRange(q, q); } catch (e) { }
+}, true);
+/** Для сохранения: «+7 (» без цифр — это пусто. */
+const telVal = el => { const c = CC(el.dataset.cc), v = el.value.trim(); return c && !telDigits(c, v) ? '' : v; };
+// флаг в поле: сменить страну этого номера
+document.addEventListener('click', ev => {
+  const b = ev.target.closest && ev.target.closest('.telc'); if (!b) return; ev.preventDefault(); ev.stopPropagation();
+  const el = b.parentNode.querySelector('input'), was = CC(el.dataset.cc);
+  countrySheet(was ? was.code : '', { other: true }, code => {
+    const c = CC(code); let v = telVal(el);
+    if (c && v) { const p = was ? { d: telDigits(was, v) } : telParse(v, c); v = telFmt(c, (p && (was || p.c === c) ? p.d : v.replace(/\D/g, '')).slice(0, c.len)); }
+    telSet(el, c); el.value = v; el._pd = c ? telDigits(c, v) : ''; el.dispatchEvent(new Event('input', { bubbles: true }));
+  });
 }, true);

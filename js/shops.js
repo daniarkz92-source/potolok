@@ -102,7 +102,8 @@ const Shops = {
     if (!n && !miss.length) t += tr('(товаров магазина в проекте нет)') + '\n';
     return t.trimEnd();
   },
-  waPhone(p) { let d = String(p || '').replace(/\D/g, ''); if (d.length === 11 && d[0] === '8') d = '7' + d.slice(1); if (d.length === 10) d = '7' + d; return d.length >= 11 && d.length <= 15 ? d : null; },
+  /** Номер для ссылки WhatsApp; короткий номер считается номером страны мастера. */
+  waPhone(p, home) { const t = telParse(p, home); if (t) return t.d.length === t.c.len ? t.c.dial + t.d : null; const d = String(p || '').replace(/\D/g, ''); return d.length >= 11 && d.length <= 15 ? d : null; },
   // ---- разбор таблицы ----
   cn: s => String(s || '').toLowerCase().replace(/ё/g, 'е').trim(),
   headerRow(rows) {

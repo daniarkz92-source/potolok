@@ -1052,12 +1052,47 @@ Object.assign(KK, {
 // комната, созданная на другом языке (копия из Android) — русское название
 const ROOM_RU = {"Кіреберіс": "Прихожая", "Кире бериш": "Прихожая", "Dahliz": "Прихожая", "Даҳлез": "Прихожая", "Girelge": "Прихожая", "Dəhliz": "Прихожая", "Նախասրահ": "Прихожая", "Пярэдні пакой": "Прихожая", "Hol": "Прихожая", "Қонақ бөлме": "Зал", "Mehmonxona": "Зал", "Меҳмонхона": "Зал", "Zal": "Зал", "Հյուրասենյակ": "Зал", "Зала": "Зал", "Living": "Зал", "Ас үй": "Кухня", "Ашкана": "Кухня", "Oshxona": "Кухня", "Ошхона": "Кухня", "Aşhana": "Кухня", "Mətbəx": "Кухня", "Խոհանոց": "Кухня", "Bucătărie": "Кухня", "Жатын бөлме": "Спальня", "Уктоочу бөлмө": "Спальня", "Yotoqxona": "Спальня", "Хонаи хоб": "Спальня", "Ýatylýan otag": "Спальня", "Yataq otağı": "Спальня", "Ննջասենյակ": "Спальня", "Dormitor": "Спальня", "Балалар бөлмесі": "Детская", "Балдар бөлмөсү": "Детская", "Bolalar xonasi": "Детская", "Ҳуҷраи кӯдакон": "Детская", "Çagalar otagy": "Детская", "Uşaq otağı": "Детская", "Մանկական": "Детская", "Дзіцячая": "Детская", "Camera copiilor": "Детская", "Balkon": "Балкон", "Պատշգամբ": "Балкон", "Balcon": "Балкон", "Дәретхана": "Туалет", "Дааратана": "Туалет", "Hojatxona": "Туалет", "Ҳоҷатхона": "Туалет", "Hajathana": "Туалет", "Tualet": "Туалет", "Սանհանգույց": "Туалет", "Toaletă": "Туалет", "Жуынатын бөлме": "Ванная", "Ванна бөлмөсү": "Ванная", "Hammom": "Ванная", "Ҳаммом": "Ванная", "Hammam": "Ванная", "Hamam": "Ванная", "Լոգարան": "Ванная", "Baie": "Ванная", "Киім бөлмесі": "Гардероб", "Garderob": "Гардероб", "Qarderob": "Гардероб", "Հանդերձարան": "Гардероб", "Гардэроб": "Гардероб", "Garderobă": "Гардероб", "Дәліз": "Коридор", "Koridor": "Коридор", "Միջանցք": "Коридор", "Калідор": "Коридор", "Coridor": "Коридор"};
 
+// 3.40: страна
+Object.assign(KK, {
+"Страна": "Ел",
+"Выберите страну": "Елді таңдаңыз",
+"Другая страна": "Басқа ел",
+"От страны зависят формат телефона и валюта. Язык выбирается отдельно.": "Телефон форматы мен валюта елге байланысты. Тіл бөлек таңдалады.",
+"Поменять страну?": "Елді ауыстырасыз ба?",
+"Поменять валюту?": "Валютаны ауыстырасыз ба?",
+"{0}: телефон {1}, валюта {2}.": "{0}: телефон {1}, валюта {2}.",
+"Было {0}, станет {1}.": "Бұрын {0}, енді {1} болады.",
+"Цены сами не пересчитаются, впишите свои.": "Бағалар өздігінен қайта есептелмейді, өзіңіздікін жазыңыз.",
+"Поменять": "Ауыстыру",
+"Оставить: {0}": "Қалдыру: {0}",
+"Продолжить": "Жалғастыру",
+"Примечание (аванс, наличные, карта…)": "Ескертпе (аванс, қолма-қол, карта…)",
+"Азербайджан": "Әзербайжан",
+"Армения": "Армения",
+"Беларусь": "Беларусь",
+"Казахстан": "Қазақстан",
+"Кыргызстан": "Қырғызстан",
+"Молдова": "Молдова",
+"Россия": "Ресей",
+"Таджикистан": "Тәжікстан",
+"Туркменистан": "Түрікменстан",
+"Узбекистан": "Өзбекстан",
+"Баку, пример": "Баку, үлгі",
+"Ереван, пример": "Ереван, үлгі",
+"Минск, пример": "Минск, үлгі",
+"Бишкек, пример": "Бішкек, үлгі",
+"Кишинёв, пример": "Кишинёв, үлгі",
+"Москва, пример": "Мәскеу, үлгі",
+"Душанбе, пример": "Душанбе, үлгі",
+"Ашхабад, пример": "Ашхабад, үлгі",
+"Ташкент, пример": "Ташкент, үлгі"
+});
 // ---------- языки ----------
 // Список с флагами (img/flags/<код>.png). Русский — исходный, казахский — здесь, остальные — js/lang/<код>.js (грузятся при выборе, лежат в офлайн-кэше).
 // По алфавиту русских названий языков: азербайджанский, армянский, белорусский…
 const LANGS = [['az', 'Azərbaycanca', 'Azərbaycan'], ['hy', 'Հայերեն', 'Հայաստան'], ['be', 'Беларуская', 'Беларусь'], ['kk', 'Қазақша', 'Қазақстан'], ['ky', 'Кыргызча', 'Кыргызстан'],
   ['ro', 'Română', 'Moldova'], ['ru', 'Русский', 'Россия'], ['tg', 'Тоҷикӣ', 'Тоҷикистон'], ['tk', 'Türkmençe', 'Türkmenistan'], ['uz', 'Oʻzbekcha', 'Oʻzbekiston']];
-const LANG_V = '?v=42';
+const LANG_V = '?v=43';
 const curLang = () => LANGS.some(l => l[0] === S.settings.lang) ? S.settings.lang : 'ru';
 const CYR = /[а-яёәіңғүұқөһўҳҷӣӯ]/i, UNITS = ['м²', 'м.п.', 'шт', 'компл.', 'см', 'мм', 'м'];
 let D = new Map(), PAT = [], TC = new Map(), dLang = 'ru';
@@ -1072,7 +1107,7 @@ function setDict(lang) {
     PAT = [...D.keys()].filter(k => /\{\d\}/.test(k) && CYR.test(k.replace(/\{\d\}/g, ' ').replace(/(^|[^а-яё])(м\.п\.|м²|шт|м)(?![а-яё])/gi, '$1'))).sort((a, b) => b.length - a.length).map(k => {
       const ids = [...k.matchAll(/\{(\d)\}/g)].map(m => +m[1]);
       const re = new RegExp('^' + k.split(/\{\d\}/).map(s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('(.+?)') + '$', 's');
-      return [k === '{0} за {1}' ? /^([^а-яё]*₸) за (.+)$/is : re, ids, D.get(k)]; // только цена «… ₸ за м», а не название «Линия, за метр»
+      return [k === '{0} за {1}' ? /^([\d\s,.*]+\S{1,8}) за (.+)$/is : re, ids, D.get(k)]; // только цена «… ₸ за м», а не название «Линия, за метр»
     });
   }
   document.documentElement.lang = lang;
@@ -1088,17 +1123,42 @@ function loadLang(lang, ok) {
 /** Выбор в списке: сначала словарь, потом экран рисуется заново. */
 function pickLang(lang, done) {
   if (lang === curLang() && lang === dLang) return done && done();
-  loadLang(lang, ok => { if (!ok) return toast('Нет связи с сервером. Проверьте интернет.'); S.settings.lang = lang; saveLocal(); render(); done && done(); });
+  loadLang(lang, ok => { if (!ok) return toast('Нет связи с сервером. Проверьте интернет.'); { const c = homeC(); if (S.settings.country !== 'ask' && curOwn(c, S.settings.currency)) S.settings.currency = curOf(c, lang); } S.settings.lang = lang; saveLocal(); render(); done && done(); });
 }
 const flagImg = (code, w) => `<img class="flag" src="img/flags/${code}.png" width="${w}" height="${Math.round(w * .75)}" alt="">`;
-const langBtn = () => `<button class="ib" data-a="lang" aria-label="Выберите язык">${flagImg(curLang(), 28)}</button>`;
-const langRow = () => { const l = LANGS.find(x => x[0] === curLang()); return `<button class="langrow" data-a="lang" data-l="lang">${flagImg(l[0], 34)}<b class="f1">${l[1]}</b><span>▾</span></button>`; };
-function langSheet(done) {
-  // выбранный язык — первым, остальные по алфавиту
-  const cur = curLang(), list = [...LANGS.filter(l => l[0] === cur), ...LANGS.filter(l => l[0] !== cur)];
-  const m = sheet(`<h3>Выберите язык</h3><div class="langs">${list.map(([c, t, n]) => `<div class="ch ${c === cur ? 'on' : ''}" data-s="${c}" data-lang="${c}">${flagImg(c, 44)}<span class="f1"><b>${t}</b><br><span class="sm">${n}</span></span>${c === cur ? '<b>✓</b>' : ''}</div>`).join('')}</div><button class="btn t" data-s="x">Закрыть</button>`,
-    (k, close) => { close(); if (k !== 'x') pickLang(k, done); });
-  m.style.zIndex = 60;
+const flagRow = (a, flag, t, sub) => `<button class="langrow" data-a="${a}" data-l="${a}">${flagImg(flag, 34)}<span class="f1"><b>${t}</b>${sub ? `<br><span class="sm nw">${sub}</span>` : ''}</span><span>▾</span></button>`;
+const langRow = () => { const l = LANGS.find(x => x[0] === curLang()); return flagRow('lang', l[0], l[1]); };
+const countryRow = () => { const c = homeC(); return flagRow('country', c.lang, c.name, c.demo); };
+/** Список с флагами: выбранное — первым, остальное в порядке items [код, флаг, название, подпись]. */
+function flagSheet(title, attr, items, cur, o, pick) {
+  const list = [...items.filter(l => l[0] === cur), ...items.filter(l => l[0] !== cur)];
+  const m = sheet(`<h3>${title}</h3>${o.note ? `<p class="sm" style="margin:0">${o.note}</p>` : ''}<div class="langs">${list.map(([c, f, t, n]) => `<div class="ch ${c === cur ? 'on' : ''}" data-s="=${c}" data-${attr}="${c}">${f ? flagImg(f, 44) : '<span style="width:44px"></span>'}<span class="f1"><b>${t}</b><br><span class="sm">${n}</span></span>${c === cur ? '<b>✓</b>' : ''}</div>`).join('')}</div><button class="btn ${o.close ? 'p' : 't'}" data-s="x">${o.close || 'Закрыть'}</button>`,
+    (k, close) => { close(); if (k !== 'x' && k.slice(1) !== cur) pick(k.slice(1)); else if (o.keep) o.keep(); });
+  m.style.zIndex = 60; if (o.keep) m.addEventListener('click', ev => { if (ev.target === m) o.keep(); });
+}
+const langSheet = done => flagSheet('Выберите язык', 'lang', LANGS.map(l => [l[0], l[0], l[1], l[2]]), curLang(), {}, k => pickLang(k, done));
+/** Страны по алфавиту языка приложения; o.other — ещё «Другая страна» (для телефона клиента). */
+function countrySheet(cur, o, pick) {
+  const items = COUNTRIES.map(c => [c.code, c.lang, tr(c.name), c.demo + ' · ' + curOf(c, curLang())]).sort((a, b) => a[2].localeCompare(b[2], curLang()));
+  flagSheet('Выберите страну', 'country', o.other ? [...items, ['', '', tr('Другая страна'), '+…']] : items, cur, o, pick);
+}
+/** Сменить страну; cur — сразу и валюту. Проект-пример, если его не меняли, получает город и номер новой страны. */
+function setCountry(code, cur) {
+  const c = CC(code), s = S.settings; s.country = code; if (cur) s.currency = curOf(c, curLang());
+  const e = est(DEMO_ID); if (e) { if (COUNTRIES.some(x => x.demo === e.phone)) e.phone = c.demo; if (COUNTRIES.some(x => demoAddr(x) === e.address)) e.address = demoAddr(c); }
+  saveLocal(); render();
+  if (!cur && !curOwn(c, s.currency)) askS('Поменять валюту?', tp('Было {0}, станет {1}.', s.currency, curOf(c, curLang())), s.currency, () => setCountry(code, true));
+}
+const askS = (title, text, keep, yes) => { sheet(`<h3>${title}</h3><p class="sm" style="margin:0">${esc(text)} ${tr('Цены сами не пересчитаются, впишите свои.')}</p><button class="btn p" data-s="y">Поменять</button><button class="btn t" data-s="n">${esc(tp('Оставить: {0}', keep))}</button>`, (k, close) => { close(); if (k === 'y') yes(); }).style.zIndex = 60; };
+/** После смены языка: предложить страну этого языка (русский есть в разных странах — не спрашиваем). */
+function askCountry() {
+  const l = curLang(), c = COUNTRIES.find(x => x.lang === l), h = homeC(); if (l === 'ru' || S.settings.country === 'ask' || c === h) return;
+  askS('Поменять страну?', tp('{0}: телефон {1}, валюта {2}.', tr(c.name), c.demo, curOf(c, l)), tr(h.name), () => setCountry(c.code, true));
+}
+/** Новая установка: один раз подтвердить страну (когда приложение уже открыто кодом). */
+function firstCountry() {
+  if (S.settings.country !== 'ask' || document.querySelector('.mask,.lock')) return; const c = homeC().code;
+  countrySheet(c, { note: 'От страны зависят формат телефона и валюта. Язык выбирается отдельно.', close: 'Продолжить', keep: () => setCountry(c, true) }, k => setCountry(k, true));
 }
 
 // ---------- перевод строки ----------
@@ -1110,7 +1170,9 @@ function trWord(t) {
   const ru = ROOM_RU[m[1]] || (ROOM_TYPES.includes(m[1]) ? m[1] : null); if (!ru || D.get(ru) == null) return null;
   return D.get(ru) + (m[2] || '') + (m[3] || '').replace(/\(копия\)|\(көшірме\)/g, () => D.get('(копия)') || '(копия)');
 }
-const units = t => t.replace(/([\d₸*]\s?(?:\/\s?|за )?|^\/\s?|^)(м\.п\.|м²|компл\.|шт|см|мм|м)(?![а-яёa-z²])/gi, (x, a, u) => a + (D.get(u) || u));
+// перед единицей — число или валюта: «12 м», «3 500 ₸/м²», «3 500 сом за м»
+const CUR_RE = [...new Set(COUNTRIES.flatMap(c => [c.cur, c.curLat]))].join('|');
+const units = t => t.replace(new RegExp('((?:[\\d*]|' + CUR_RE + ')\\s?(?:\\/\\s?|за )?|^\\/\\s?|^)(м\\.п\\.|м²|компл\\.|шт|см|мм|м)(?![а-яёa-z²])', 'gi'), (x, a, u) => a + (D.get(u) || u));
 function trPlain(t, deep) {
   let v = trWord(t), m; if (v != null) return v;
   if ((m = t.match(/^(.+) ▾$/s))) return trPlain(m[1], deep) + ' ▾';

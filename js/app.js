@@ -38,6 +38,7 @@ try {
 }
 // демо-проект «Квартира, пример» (как Demo.kt в Android): только при первом открытии, после удаления не возвращается
 const DEMO_ID = 'demo-kvartira';
+const demoAddr = c => c.city + ', пример';
 function demoEstimate() {
   const room = (name, w, h, o) => Object.assign(newRoom(name), { useShape: true, shape: Geo.rect(w, h), length: w, width: h }, o);
   const pts = (xs, ys, id) => xs.flatMap(x => ys.map(y => ({ id, x, y })));
@@ -49,9 +50,9 @@ function demoEstimate() {
   const kit = room('Кухня', 3.6, 3, { canvasId: 'c_matte', profileId: 'pr_std', insertId: 'in_white',
     tracks: [{ trackId: 'l_track_surf', pts: [{ x: 0.6, y: 0.6 }, { x: 3, y: 0.6 }], closed: false, lampId: 'l_linear', lamps: 2 }], planX: 0, planY: 4, planPlaced: true });
   withLights(kit, [{ id: 'e_vent', x: 1.8, y: 0.35 }].concat(pts([0.9, 2.7], [1.6, 2.4], 'l_spot')), S.prices);
-  return fixEstimate({ id: DEMO_ID, client: 'Квартира, пример', phone: '+7 (701) 000-00-00', address: 'Астана, пример', rooms: [hall, bed, kit] });
+  return fixEstimate({ id: DEMO_ID, client: 'Квартира, пример', phone: CC('KZ').demo, address: demoAddr(CC('KZ')), rooms: [hall, bed, kit] });
 }
-if (!S.settings.demoShown) { if (!S.estimates.length) S.estimates.push(demoEstimate()); S.settings.demoShown = true; saveLocal(); }
+if (!S.settings.demoShown) { if (!S.estimates.length) { S.estimates.push(demoEstimate()); S.settings.country = 'ask'; } S.settings.demoShown = true; saveLocal(); }
 function saveLocal() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {
   if (saveWarned) return toast('Не удалось сохранить: память телефона заполнена');
   saveWarned = true; setTimeout(() => sheet(`<h3>Изменения не сохраняются</h3><p class="sm" style="margin:0">Память, которую телефон даёт приложению, заполнена. Откройте Настройки → «Сохранить всё в файл», затем удалите ненужные проекты или магазины с большим каталогом.</p><button class="btn p" data-s="x">Понятно</button>`, (k, close) => close()), 0);
@@ -101,7 +102,7 @@ function render() {
 
 // ---------- проекты ----------
 function vEstimates() {
-  hd.innerHTML = HB('Потолок', langBtn() + themeBtn() + `<button class="ib" data-a="settings" aria-label="Настройки">${I.gear}</button>`);
+  hd.innerHTML = HB('Потолок', themeBtn() + `<button class="ib" data-a="settings" aria-label="Настройки">${I.gear}</button>`);
   const L = S.estimates.filter(e => (e.status || 'wait') === folder);
   const cnt = k => S.estimates.filter(e => (e.status || 'wait') === k).length;
   const hint = { wait: 'Здесь новые проекты, пока клиент думает.', work: 'Здесь проекты, на которые клиент согласился.', done: 'Здесь проекты, где монтаж сделан.' }[folder];
@@ -117,10 +118,10 @@ function vEstimates() {
 }
 function newProjectSheet() {
   sheet(`<h3>Новый проект</h3><p class="sm" style="margin:0">Можно заполнить позже.</p>
-  <label class="fld">Имя клиента<input class="in" id="npC" autocomplete="off"></label><label class="fld">Телефон<input class="in phone" id="npP" type="tel" inputmode="tel" placeholder="+7 (7__) ___-__-__"></label><label class="fld">Адрес объекта<input class="in" id="npA"></label>
+  <label class="fld">Имя клиента<input class="in" id="npC" autocomplete="off"></label><label class="fld">Телефон${telField('id="npP"', '')}</label><label class="fld">Адрес объекта<input class="in" id="npA"></label>
   <button class="btn p" data-s="ok">Создать</button><button class="btn t" data-s="x">Отмена</button>`, (k, close, m) => {
     if (k === 'x') return close();
-    const e = fixEstimate({ id: uid(), client: m.querySelector('#npC').value.trim(), phone: phoneDigits(m.querySelector('#npP').value, true) ? m.querySelector('#npP').value.trim() : '', address: m.querySelector('#npA').value.trim(), status: 'wait', created: Date.now() });
+    const e = fixEstimate({ id: uid(), client: m.querySelector('#npC').value.trim(), phone: telVal(m.querySelector('#npP')), address: m.querySelector('#npA').value.trim(), status: 'wait', created: Date.now() });
     folder = 'wait'; try { sessionStorage.setItem('pt.folder', folder); } catch (_) { }
     S.estimates.unshift(e); touchEst(e); close(); push({ t: 'est', id: e.id });
   });
@@ -141,7 +142,7 @@ function vEstimate(id) {
   const HERO_P = `<div class="hero"><span class="hl">Итого по проекту</span><span class="hsum">${sumS(tot)}</span><div class="hst"><span>${I.door}${e.rooms.length} пом.</span><span>${I.ruler}${num(area)} м²</span>${nl ? `<span>${I.bulb}${nl} шт</span>` : `<span>P ${num(per)} м</span>`}</div></div>`;
   mn.innerHTML = HERO_P + (e.id === DEMO_ID ? `<div class="card col demo" style="gap:6px;background:#FFF3D6"><span class="b">Это пример проекта</span><span class="sm">Откройте комнаты: чертёж, софиты, трек, подшторник, 3D днём и ночью, смета и PDF для клиента. Так будут выглядеть ваши проекты.</span><button class="btn o" data-a="delDemo">Удалить пример</button></div>` : '') + `<div class="card icard"><div class="ihd"><span class="b">Клиент</span><span class="sm">Создан: ${dateTime(e.created)}</span></div>
   <div class="irow"><span class="ic">${I.person}</span><label class="fld f1">Имя клиента<input class="in" data-f="client" value="${esc(e.id === DEMO_ID ? trName(e.client) : e.client)}" autocomplete="off"></label></div>
-  <div class="irow"><span class="ic">${I.phone}</span><label class="fld f1">Телефон<input class="in phone" data-f="phone" type="tel" inputmode="tel" placeholder="+7 (7__) ___-__-__" value="${esc(phoneTxt(e.phone))}"></label></div>
+  <div class="irow"><span class="ic">${I.phone}</span><label class="fld f1">Телефон${telField('data-f="phone"', e.phone)}</label></div>
   <div class="irow"><span class="ic">${I.pin}</span><label class="fld f1">Адрес объекта<input class="in" data-f="address" value="${esc(e.id === DEMO_ID ? trName(e.address) : e.address)}"></label></div></div>
   <h2>Помещения <span class="cnt">${e.rooms.length}</span></h2>` +
     (e.rooms.length ? e.rooms.map(r => {
@@ -320,10 +321,10 @@ function vSettings() {
   const s = S.settings; hd.innerHTML = HB('Настройки');
   const th = s.theme || 'light';
   mn.innerHTML = `<div class="card col" style="gap:8px"><span class="b">Оформление</span><div class="v3bar"><button class="chip ${th === 'light' ? 'on' : ''}" data-a="themeL">${I.sun} Светлое</button><button class="chip ${th === 'dark' ? 'on' : ''}" data-a="themeD">${I.moon} Тёмное</button><button class="chip ${th === 'auto' ? 'on' : ''}" data-a="themeA">Как в телефоне</button></div><span class="sm">«Как в телефоне» — само включает тёмное, когда телефон переходит в ночной режим. Кнопка с луной или солнцем в шапке тоже переключает.</span></div>
-  <div class="card col" style="gap:8px"><span class="b">Язык</span>${langRow()}</div>
+  <div class="card col" style="gap:8px"><span class="b">Язык</span>${langRow()}<span class="b">Страна</span>${countryRow()}<span class="sm">От страны зависят формат телефона и валюта. Язык выбирается отдельно.</span></div>
   <div class="card col" style="gap:10px"><span class="b">Данные для сметы</span>
   <label class="fld">Название компании / мастер<input class="in" data-set="company" value="${esc(s.company)}"></label>
-  <label class="fld">Ваш телефон<input class="in" data-set="companyPhone" type="tel" value="${esc(s.companyPhone)}"></label>
+  <label class="fld">Ваш телефон${telField('data-set="companyPhone"', s.companyPhone)}</label>
   <label class="fld">Валюта<input class="in" data-set="currency" value="${esc(s.currency)}"></label></div>
   <div class="card col" style="gap:8px"><span class="b">Сохранить всё в файл</span><span class="sm">Все проекты, цены, магазины, настройки и фото своих примеров хранятся только на этом телефоне. Сохраните их в один файл и отправьте себе в WhatsApp, Telegram, на почту или в «Файлы». Если телефон потеряется или Safari очистится, всё можно будет загрузить из этого файла на этом или другом телефоне.</span>
   ${s.lastBackup ? `<span class="sm">Последняя копия: ${dateTime(s.lastBackup)}</span>` : ''}
@@ -432,7 +433,8 @@ document.addEventListener('click', ev => {
   else if (a.startsWith('ex')) exAction(a, el);
   else if (a === 'theme') { S.settings.theme = isDark() ? 'light' : 'dark'; saveLocal(); render(); }
   else if (a === 'themeL' || a === 'themeD' || a === 'themeA') { S.settings.theme = { themeL: 'light', themeD: 'dark', themeA: 'auto' }[a]; saveLocal(); render(); }
-  else if (a === 'lang') langSheet();
+  else if (a === 'lang') langSheet(askCountry);
+  else if (a === 'country') countrySheet(homeC().code, {}, c => setCountry(c, false));
   else if (a.startsWith('sec')) secAction(a, el);
   else if (a === 'pdfFirm') sharePdf(e, false);
   else if (a === 'pdfClient') sharePdf(e, true);
@@ -453,7 +455,7 @@ document.addEventListener('input', ev => {
   const t = ev.target, s = top_(); if (t.closest('.mask')) return;
   if (t.id === 'pq') { priceQ = t.value; const pos = t.selectionStart; vPrices(); const n = document.getElementById('pq'); n.focus(); n.setSelectionRange(pos, pos); return; }
   if (!s) return;
-  if (s.t === 'est') { const e = est(s.id); if (t.dataset.f) { e[t.dataset.f] = t.value; touchEst(e); } }
+  if (s.t === 'est') { const e = est(s.id); if (t.dataset.f) { e[t.dataset.f] = t.dataset.f === 'phone' ? telVal(t) : t.value; touchEst(e); } }
   else if (s.t === 'room') {
     const e = est(s.eid), r = e.rooms.find(x => x.id === s.rid);
     if (t.dataset.rf) { r[t.dataset.rf] = t.value; if (t.dataset.rf === 'name') hd.querySelector('h1').textContent = t.value; touchEst(e); }
@@ -463,7 +465,7 @@ document.addEventListener('input', ev => {
       const h = document.getElementById('roomHh'); h.textContent = tr(bad ? 'Впишите от 1,8 до 6 м (или 180–600 см)' : 'По ней строится 3D. Пусто — 2,7 м. Можно в см: 270'); h.style.color = bad ? '#c62828' : '';
     }
     else if (t.dataset.q) { r.quantities[t.dataset.q] = Math.max(0, parseNum(t.value) || 0); touchEst(e); document.querySelector('.bar .big').innerHTML = sumS(Calc.roomTotal(r, PXC())); }
-  } else if (s.t === 'settings' && t.dataset.set) { S.settings[t.dataset.set] = t.value.trim() || (t.dataset.set === 'currency' ? '₸' : ''); saveLocal(); }
+  } else if (s.t === 'settings' && t.dataset.set) { S.settings[t.dataset.set] = (t.dataset.set === 'companyPhone' ? telVal(t) : t.value.trim()) || (t.dataset.set === 'currency' ? curOf(homeC(), curLang()) : ''); saveLocal(); }
 });
 document.addEventListener('change', ev => {
   const t = ev.target, s = top_(); if (t.closest('.mask')) return;

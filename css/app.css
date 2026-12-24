@@ -287,3 +287,6 @@ header h1{font-size:21px}
 .flag{border-radius:5px;box-shadow:0 0 0 1px rgba(0,0,0,.18);object-fit:cover;display:block;flex:none}
 .langrow{display:flex;align-items:center;gap:12px;width:100%;text-align:left;font:inherit;color:inherit;background:var(--accc);border:1.5px solid var(--acc);border-radius:14px;padding:10px 14px;cursor:pointer;flex:none}
 .langs{display:flex;flex-direction:column;gap:2px;overflow:auto;max-height:62vh;-webkit-overflow-scrolling:touch}.langs .ch{flex:none}
+
+/* 3.40: телефон с флагом страны */
+.tel{display:flex;gap:8px;align-items:stretch;width:100%}.tel .in{flex:1;min-width:0}.telc{display:flex;align-items:center;gap:5px;font:inherit;color:inherit;background:var(--accc);border:0;border-radius:12px;padding:0 10px;cursor:pointer;flex:none}.telc i{font-style:normal;font-size:12px}
