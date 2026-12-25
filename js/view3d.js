@@ -11,7 +11,7 @@ import { UnrealBloomPass } from './vendor/jsm/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from './vendor/jsm/postprocessing/OutputPass.js';
 import { OrbitControls } from './vendor/OrbitControls.js';
 import { L3, L3_CODES, L3_ROOMS } from './view3d-lang.js'; // тексты 3D на языках СНГ
-import { Real3D, RLV, canBake } from './real3d.js'; // свет считается один раз (карты света) — легко для телефона и как в жизни
+import { Real3D, rlv, canBake } from './real3d.js'; // свет считается один раз (карты света) — легко для телефона и как в жизни
 function boxAlong(a, b, w, h, y, mat) {
   const len = Math.hypot(b.x - a.x, b.y - a.y); const m = new THREE.Mesh(new THREE.BoxGeometry(len, h, w), mat);
   m.position.set((a.x + b.x) / 2, y, (a.y + b.y) / 2); m.rotation.y = -Math.atan2(b.y - a.y, b.x - a.x); return m;
@@ -206,7 +206,7 @@ function sweep(path, closed, prof, mat, o = {}) {
 }
 const at = (o, x, y, z) => { o.position.set(x, y, z); return o; };
 // ---------- настоящие материалы (фото-текстуры Poly Haven, CC0) ----------
-export const Q = { tex: true, models: true, tess: 0, small: false, hi: false }; // уровень качества: «Лёгкий» — без фото-текстур и готовых моделей
+export const Q = { tex: true, models: true, tess: 0, small: false, hi: false, fold: 0 }; // уровень качества: «Лёгкий» — без фото-текстур и готовых моделей
 const LITEC = { herringbone_parquet: 0xa87a4e, laminate_floor_02: 0x9c7a58, marble_01: 0xcdbb96, oak_veneer_01: 0xb8874f, white_oak_veneer: 0xa08a72, long_white_tiles: 0xece7de };
 const PEND = []; const TL = new THREE.TextureLoader(), TCACHE = new Map();
 function uvMeters(g) { // развёртка «в метрах» по направлению нормали — текстура одного масштаба на всех гранях
@@ -215,9 +215,9 @@ function uvMeters(g) { // развёртка «в метрах» по напра
   g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); return g;
 }
 // «Лёгкий»: фактуры вдвое мельче — вчетверо меньше памяти видеокарты, на экране телефона разницы не видно
-function shrink(t, n) { const im = t && t.image; if (!im || !(im.width > n) || t.userData.small) return; try { const c = document.createElement('canvas'); c.width = n; c.height = Math.max(1, Math.round(im.height * n / im.width)); const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(im, 0, 0, c.width, c.height); t.image = c; t.userData.small = true; t.needsUpdate = true; if (im.close) im.close(); } catch (e) { } }
+function shrink(t, n) { const im = t && t.image; if (!im || !(im.width > n) || t.userData.small) return; try { const c = document.createElement('canvas'); c.width = n; c.height = Math.max(1, Math.round(im.height * n / im.width)); const g = c.getContext('2d', { willReadFrequently: true }); g.imageSmoothingQuality = 'high'; g.drawImage(im, 0, 0, c.width, c.height); t.image = c; t.userData.small = true; t.needsUpdate = true; if (im.close) im.close(); } catch (e) { } }
 function tex(file, size, srgb) {
-  const k = file + '|' + size + (Q.small ? '|s' : ''), sm = Q.small && !/^(herringbone|laminate|marble).*_diff|plaster/.test(file) ? 512 : 0; if (TCACHE.has(k)) return TCACHE.get(k);
+  const big = /^(herringbone|laminate|marble).*_diff|plaster|oboi/.test(file), k = file + '|' + size + (Q.small ? '|s' : Q.fold ? '|t' : ''), sm = Q.small && !big ? 512 : Q.fold ? big ? 1024 : 512 : 0; if (TCACHE.has(k)) return TCACHE.get(k);
   let res; PEND.push(new Promise(r => res = r));
   const t = TL.load('tex3d/' + file, x => { if (sm) shrink(x, sm); res(); }, undefined, () => res()); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(1 / size, 1 / size); t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace;
   TCACHE.set(k, t); return t;
@@ -423,7 +423,7 @@ function phModel(id, o = {}) { // готовая модель Poly Haven: пер
     const b = new THREE.Box3().setFromObject(m), sz = b.getSize(new THREE.Vector3()), c = b.getCenter(new THREE.Vector3());
     const k = o.x ? o.x / sz.x : o.y ? o.y / sz.y : o.z ? o.z / sz.z : (o.k || 1);
     const w = new THREE.Group(); w.add(m); m.position.set(-c.x, -b.min.y, o.center ? -c.z : -b.min.z); w.scale.setScalar(k);
-    m.traverse(x => { if (x.isMesh) { x.castShadow = x.receiveShadow = true; if (x.material) { x.material.envMapIntensity = 1; if (x.material.map) x.material.map.anisotropy = 8; if (Q.small) ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap'].forEach(k => shrink(x.material[k], 512)); } } });
+    m.traverse(x => { if (x.isMesh) { x.castShadow = x.receiveShadow = true; if (x.material) { x.material.envMapIntensity = 1; if (x.material.map) x.material.map.anisotropy = 8; if (Q.small || Q.fold) ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap'].forEach(k => shrink(x.material[k], 512)); } } });
     g.add(w);
   }).catch(e => console.warn('model', id, e)));
   return g;
@@ -441,7 +441,7 @@ function softLoad(id) {
   }));
   return SOFT.get(id);
 }
-function plainTex(url) { const k = 'my|' + url; if (TCACHE.has(k)) return TCACHE.get(k); let res; PEND.push(new Promise(r => res = r)); const t = TL.load(url, () => res(), undefined, () => res()); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; TCACHE.set(k, t); return t; }
+function plainTex(url) { const n = Q.fold, k = 'my|' + url + (n ? '|' + n : ''); if (TCACHE.has(k)) return TCACHE.get(k); let res; PEND.push(new Promise(r => res = r)); const t = TL.load(url, x => { if (n) shrink(x, n); res(); }, undefined, () => res()); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; TCACHE.set(k, t); return t; }
 // mats: слот → материал ткани (получает складки) или обычный; bk: false — без карты складок
 function soft(id, mats, o = {}) {
   const g = new THREE.Group(), t = o.bk === false ? null : plainTex(`models3d/my/${o.tex || id}.webp`);
@@ -531,7 +531,7 @@ function rugHi(w, d, col) {
 }
 // ---------- наборы вещей (Poly Haven, CC0): свой атлас цвета и рельефа
 function thing(id, o = {}) {
-  const t = TCACHE.get('my|c|' + id) || (() => { const x = plainTex(`models3d/my/${id}_c.webp`); x.colorSpace = THREE.SRGBColorSpace; TCACHE.set('my|c|' + id, x); return x; })(), mk = r => { const m = new THREE.MeshStandardMaterial({ map: t, roughness: r }); m.userData = {}; return m; };
+  const t = plainTex(`models3d/my/${id}_c.webp`), mk = r => { const m = new THREE.MeshStandardMaterial({ map: t, roughness: r }); m.userData = {}; return m; }; t.colorSpace = THREE.SRGBColorSpace;
   const g = soft(id, { a: mk(o.rough ?? 0.75), b: mk(0.16) }, { sheen: 0 }); return small(g, o.cq || 0.6);
 }
 // ---------- шторы и тюль: складки посчитаны симуляцией ткани; ширина и высота подгоняются, широкие — из нескольких полотен
@@ -1159,16 +1159,30 @@ const LEVELS = {
 const ORD = ['lite', 'good', 'max'];
 function learned(v) { try { if (v) localStorage.setItem('ptlk.3dauto', v); else return ORD.indexOf(localStorage.getItem('ptlk.3dauto')); } catch (e) { } return -1; }
 export function autoLevel(hint) { const a = ORD.indexOf(guessLevel(hint)), m = learned(); return ORD[m >= 0 ? Math.min(a, m) : a]; }
+// видеокарта из простых (Adreno 610, Mali-G52…): «Максимум» ей не по силам, сколько бы памяти ни было
+let GPU = null;
+function weakGPU() {
+  if (GPU === null) try { const g = document.createElement('canvas').getContext('webgl2'), e = g && g.getExtension('WEBGL_debug_renderer_info'); GPU = String(g ? g.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : g.RENDERER) : ''); const x = g && g.getExtension('WEBGL_lose_context'); x && x.loseContext(); } catch (e) { GPU = ''; }
+  return /Adreno[^0-9]*([1-5]\d\d|6[01]\d)\b|Mali-(4|T|G31|G51|G52)|PowerVR.*(GE8|SGX|G6)/i.test(GPU);
+}
+// бережём память: 0 — хватает; 1 — устройство до 4 ГБ (mem — сколько ГБ, говорит Android-приложение или браузер); 2 — закрывался сам даже «Лёгкий»
+export function thriftOf(level, mem, last) { return last && level === 'lite' ? 2 : mem > 0 && mem <= 4.6 ? 1 : 0; }
+// ---------- страховка от вылета (веб): пока комната строится, стоит метка; осталась с прошлого раза — страница закрылась сама
+const LIVE = 'ptlk.3dlive', mem0 = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch (e) { } } };
+let liveT = 0; const live = v => { clearTimeout(liveT); mem0.set(LIVE, v); };
+const liveOff = () => { if (document.hidden !== false) live(null); }; if (typeof document !== 'undefined' && document.addEventListener) { document.addEventListener('visibilitychange', liveOff); window.addEventListener('pagehide', () => live(null)); }
+export function died3D() { if (ctx) return null; const v = mem0.get(LIVE); if (v) { live(null); if (v === 'lite') mem0.set('ptlk.3dmin', '1'); } return v; }
 function guessLevel(hint) {
-  if (hint && LEVELS[hint]) return hint;
+  if (hint && LEVELS[hint]) return hint === 'max' && weakGPU() ? 'good' : hint;
   const ua = navigator.userAgent, ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && 'ontouchend' in document);
   if (ios) return 'max'; // iPhone с iOS 16.4+ тянут полный режим
   const c = navigator.hardwareConcurrency || 4, mem = navigator.deviceMemory || 4;
-  if (c >= 8 && mem >= 6) return 'max';
+  if (c >= 8 && mem >= 6 && !weakGPU()) return 'max';
   if (c >= 6 && mem >= 3) return 'good';
   return 'lite';
 }
 let ctx = null, NOREAL = false;
+const freeMat = m => { for (const k in m) if (m[k] && m[k].isTexture) m[k].dispose(); for (const k in m.uniforms || {}) { const t = m.uniforms[k].value; if (t && t.isTexture) t.dispose(); } m.dispose(); }; // картинки материала — прочь из видеопамяти (сами файлы остаются в кэше)
 // Точка съёмки «изнутри» — как на одобренных снимках: из угла комнаты на высоте глаз, взгляд по диагонали
 // (видно потолок, стены, мебель и окно). Угол выбирается так, чтобы камера не попала в мебель и окно было в кадре.
 function cornerView(shape, scene, win) {
@@ -1246,27 +1260,30 @@ function walkFree(gap, shape, x, z) {
   return best && [best.a, best.b];
 }
 export const walk3D = { boxes: walkBoxes, gap: walkGap, move: walkMove, free: walkFree }; // для проверок
-window.open3D = open3D; window.close3D = close3D; window.photo3D = photo3D; window.walkOff3D = () => ctx && ctx.walkOff && ctx.walkOff(); window.level3D = () => ctx && ctx.level;
+window.open3D = open3D; window.close3D = close3D; window.photo3D = photo3D; window.walkOff3D = () => ctx && ctx.walkOff && ctx.walkOff(); window.level3D = () => ctx && ctx.level; window.died3D = died3D;
 export async function open3D(host, room, prices, opts, onPick) {
   // тот же вид комнаты (день/ночь, полотно, модель светильника) — камера остаётся, где была
   const prev = ctx && ctx.cam && ctx.controls ? { id: ctx.roomId, inside: ctx.inside, pos: ctx.cam.position.toArray(), target: ctx.controls.target.toArray(), walk: ctx.walk } : null;
-  close3D();
-  const my = { roomId: room.id, inside: !!opts.inside }; ctx = my;
+  const had = !!ctx; close3D();
+  const my = { roomId: room.id, inside: !!opts.inside }; ctx = my; my.stop = () => { my.alive = false; };
   // прогулка продолжается после «день/ночь», смены мебели и поворота телефона; WALKREQ — попросили войти
   const same = prev && prev.id === room.id && prev.inside && opts.inside;
   const back = opts.walk; opts.walk = null; my.walk = opts.inside ? (back || (same && prev.walk) || (WALKREQ === room.id ? {} : null)) : null; if (opts.inside) WALKREQ = null;
   host.classList.toggle('walk', !!my.walk);
   H = room.height >= 1.8 && room.height <= 6 ? +room.height : 2.7;
+  // прежняя комната сначала отдаёт память (видеокарта и потоки освобождаются не мгновенно), потом строится новая — иначе «день/ночь» держит сразу две
+  if (had) { host.innerHTML = ''; await new Promise(r => setTimeout(r, 90)); if (ctx !== my) return my; }
   const level = opts.level && opts.level !== 'auto' ? opts.level : autoLevel(opts.autoHint), L = LEVELS[level] || LEVELS.good;
+  const mem = +opts.mem || navigator.deviceMemory || 0, thrift = thriftOf(level, mem, opts.last || mem0.get('ptlk.3dmin')); if (opts.guard) live(level);
   // «настоящий свет» — основной способ; старый (светильники считаются в каждом кадре) остаётся запасным, если телефон не смог
-  const real = !opts.classic && !NOREAL && canBake(), RV = RLV[level] || RLV.good;
-  Q.tex = real || L.tex; Q.models = real || L.models; Q.tess = real ? RV.tess : 0; Q.small = real && RV.tex < 1024; Q.hi = real && !Q.small; opts.real = real;
-  const W = host.clientWidth || 360, Hh = host.clientHeight || 360, dpr = Math.min(real ? RV.dpr : L.dpr, devicePixelRatio || 1);
+  const real = !opts.classic && !NOREAL && canBake(), RV = rlv(level, thrift, mem);
+  Q.tex = real || L.tex; Q.models = real || L.models; Q.tess = real ? RV.tess : 0; Q.small = real && RV.tex < 1024; Q.hi = real && !Q.small; Q.fold = real && RV.fold || 0; opts.real = real;
+  const W = host.clientWidth || 360, Hh = host.clientHeight || 360, dpr = Math.min(real ? RV.dpr : L.dpr, devicePixelRatio || 1, Math.sqrt((real ? RV.px : 3.6e6) / (W * Hh)));
   const renderer = new THREE.WebGLRenderer({ antialias: !real && !L.msaa, depth: !real, stencil: false, powerPreference: 'high-performance', preserveDrawingBuffer: !!opts.still }); renderer.setPixelRatio(dpr); renderer.setSize(W, Hh);
   renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = opts.night ? 1.05 : 1.2;
   renderer.shadowMap.enabled = !real; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true;
   // закрыть можно в любой момент, даже пока догружаются текстуры: иначе каждое переключение оставляет живой WebGL
-  my.stop = () => { my.alive = false; my.onStop && my.onStop(); if (my.real && level !== 'lite' && (!opts.level || opts.level === 'auto') && my.real.weak()) learned(ORD[ORD.indexOf(level) - 1]); my.real && my.real.dispose(); my.ui && my.ui.remove(); my.ro && my.ro.disconnect(); my.controls && my.controls.dispose(); my.comp && my.comp.dispose(); my.envRT && my.envRT.dispose(); my.scene && my.scene.traverse(o => { if (o.geometry && o.geometry !== UNIT_BALL && o.geometry !== UNIT_ROD) o.geometry.dispose(); }); renderer.dispose(); renderer.forceContextLoss(); };
+  my.stop = () => { my.alive = false; my.onStop && my.onStop(); if (my.real && level !== 'lite' && (!opts.level || opts.level === 'auto') && my.real.weak()) learned(ORD[ORD.indexOf(level) - 1]); my.real && my.real.dispose(); my.ui && my.ui.remove(); my.ro && my.ro.disconnect(); my.controls && my.controls.dispose(); my.comp && my.comp.dispose(); my.envRT && my.envRT.dispose(); my.scene && my.scene.traverse(o => { if (o.geometry && o.geometry !== UNIT_BALL && o.geometry !== UNIT_ROD) o.geometry.dispose(); [].concat(o.material || [], o.userData.mat0 || []).forEach(freeMat); }); TCACHE.forEach(t => t.dispose()); renderer.dispose(); renderer.forceContextLoss(); renderer.domElement.width = renderer.domElement.height = 1; live(null); };
   host.innerHTML = ''; host.appendChild(renderer.domElement);
   // телефон забрал видеопамять (свернули приложение, позвонили), а потом вернул: комната строится заново на том же месте
   my.now = {}; renderer.domElement.addEventListener('webglcontextrestored', () => { if (ctx === my) open3D(host, Object.assign(room, my.now), prices, opts, onPick).catch(e => console.warn('3d', e)); });
@@ -1324,7 +1341,7 @@ export async function open3D(host, room, prices, opts, onPick) {
   if (real) {
     const c0 = Lights.center(room.shape);
     try {
-      R3 = my.real = new Real3D({ renderer, scene, cam, level, H, shape: room.shape, night: !!opts.night, inside: !!opts.inside, charts: RD.charts, entries: RD.entries, base: RD.base, dyn: new Set(furnObjs.values()), pc: [c0.x, c0.y], exposure: () => renderer.toneMappingExposure });
+      R3 = my.real = new Real3D({ renderer, scene, cam, level, L: RV, H, shape: room.shape, night: !!opts.night, inside: !!opts.inside, charts: RD.charts, entries: RD.entries, base: RD.base, dyn: new Set(furnObjs.values()), pc: [c0.x, c0.y], exposure: () => renderer.toneMappingExposure });
       await new Promise((ok, no) => { R3.onFail = m => no(new Error(m)); R3.onLit = () => { renderer.toneMappingExposure = R3.autoExposure(); if (my.ready) { if (!loop && (R3.done || !opts.still)) full(); } else ok(); }; my.onStop = ok; R3.build(); R3.start(); });
     } catch (e) { if (!my.alive) return my; console.warn('real3d', e); NOREAL = true; opts.cam = opts.cam || null; return open3D(host, room, prices, { ...opts, real: false }, onPick); }
     if (!my.alive) return my; R3.onFail = m => console.warn('real3d', m);
@@ -1617,7 +1634,8 @@ export async function open3D(host, room, prices, opts, onPick) {
   my.walkOff = wk.stop;
   if (my.walk) wk.start(my.walk); else { if (opts.furnUI !== false) ui(); opts.onWalk && opts.onWalk(false, null); }
   const ro = new ResizeObserver(() => { const w = host.clientWidth, h = host.clientHeight; if (!w || !h || my.paused || !my.alive) return; renderer.setSize(w, h); comp && comp.setSize(w, h); cam.aspect = w / h; cam.fov = autoFov(); if (cam.view && cam.view.enabled) cam.setViewOffset(w, h, cam.view.offsetX, cam.view.offsetY, w, h); cam.updateProjectionMatrix(); full(); if (LK.open || SWS.open) ui(); }); ro.observe(host); my.ro = ro;
-  my.ready = true; if (opts.onReady) opts.onReady({ level });
+  my.ready = true; if (opts.guard) { clearTimeout(liveT); liveT = setTimeout(() => live(null), 25000); } // построилась и спокойно показывается — метка больше не нужна
+  if (opts.onReady) opts.onReady({ level });
   return my;
 }
 export const dbg3D = () => ctx; // для проверок

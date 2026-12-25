@@ -219,7 +219,11 @@ function v3D(eid, rid) {
   mn.innerHTML = `<div class="v3host" id="v3host"></div>
   <div class="v3bar"><button class="chip ${V3.inside ? '' : 'on'}" data-a="v3in">${V3.inside ? 'Изнутри' : 'Снаружи'}</button><button class="chip ${V3.night ? 'on' : ''}" data-a="v3night">${V3.night ? I.moon + ' Ночь' : I.sun + ' День'}</button><button class="chip" data-a="v3canvas">${esc(cv ? shortName(cv.name) : 'Полотно')} ▾</button><button class="chip" data-a="v3q">${esc(Q3N[S.settings.q3d || 'auto'])} ▾</button></div>
   `;
-  const go = () => { if (!window.open3D) return setTimeout(go, 50); try { Promise.resolve(window.open3D(document.getElementById('v3host'), r, PXC(), { lang: curLang(), inside: V3.inside, night: V3.night, canvasId: V3.canvasId, models: S.settings.itemModels || {}, level: S.settings.q3d || 'auto', lang: S.settings.lang === 'kk' ? 'kk' : 'ru', onFurn: f => { r.furn = f; touchEst(e); saveLocal(); }, onLook: lk => { r.floor = lk.floor; r.wallColor = lk.wallColor; touchEst(e); saveLocal(); }, onSwitch: sw => { r.switches = sw; touchEst(e); saveLocal(); }, onPlan: () => openPlan(e.id, r.id, 6), onNight: () => { V3.night = !V3.night; render(); }, onInside: () => { V3.inside = true; render(); } }, id => { if (id) fxCard(id); })).catch(err => { console.error(err); const h = document.getElementById('v3host'); if (h) h.classList.remove('walk'), h.innerHTML = '<p class="sm" style="padding:20px">3D-вид не открылся на этом телефоне. Попробуйте качество «Лёгкий».</p>'; }); } catch (err) { console.error(err); document.getElementById('v3host').innerHTML = '<p class="sm" style="padding:20px">3D-вид не открылся на этом телефоне.</p>'; } };
+  const go = () => {
+    if (!window.open3D) return setTimeout(go, 50);
+    // в прошлый раз страница закрылась сама, пока строилась комната (телефону не хватило памяти) — открываем «Лёгкий»; вернуть качество можно той же кнопкой
+    if (window.died3D && window.died3D()) { S.settings.q3d = 'lite'; saveLocal(); const q = document.querySelector('[data-a="v3q"]'); if (q) q.textContent = Q3N.lite + ' ▾'; toast('3D в прошлый раз закрылся сам, поэтому включено качество «Лёгкий».', 6000); }
+    try { Promise.resolve(window.open3D(document.getElementById('v3host'), r, PXC(), { guard: true, lang: curLang(), inside: V3.inside, night: V3.night, canvasId: V3.canvasId, models: S.settings.itemModels || {}, level: S.settings.q3d || 'auto', lang: S.settings.lang === 'kk' ? 'kk' : 'ru', onFurn: f => { r.furn = f; touchEst(e); saveLocal(); }, onLook: lk => { r.floor = lk.floor; r.wallColor = lk.wallColor; touchEst(e); saveLocal(); }, onSwitch: sw => { r.switches = sw; touchEst(e); saveLocal(); }, onPlan: () => openPlan(e.id, r.id, 6), onNight: () => { V3.night = !V3.night; render(); }, onInside: () => { V3.inside = true; render(); } }, id => { if (id) fxCard(id); })).catch(err => { console.error(err); const h = document.getElementById('v3host'); if (h) h.classList.remove('walk'), h.innerHTML = '<p class="sm" style="padding:20px">3D-вид не открылся на этом телефоне. Попробуйте качество «Лёгкий».</p>'; }); } catch (err) { console.error(err); document.getElementById('v3host').innerHTML = '<p class="sm" style="padding:20px">3D-вид не открылся на этом телефоне.</p>'; } };
   requestAnimationFrame(go);
 }
 
@@ -399,7 +403,7 @@ function sheet(html, onClick) {
   return m;
 }
 function confirmS(title, text, yes, fn) { sheet(`<h3>${esc(title)}</h3>${text ? `<p class="sm" style="margin:0">${esc(text)}</p>` : ''}<button class="btn p" data-s="y" style="background:var(--red)">${esc(yes)}</button><button class="btn t" data-s="n">${yes === 'Да' ? 'Нет' : 'Отмена'}</button>`, (k, close) => { close(); if (k === 'y') fn(); }); }
-function toast(t) { const d = document.createElement('div'); d.className = 'toast'; d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), 2000); }
+function toast(t, ms = 2000) { const d = document.createElement('div'); d.className = 'toast'; d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), ms); }
 
 // ---------- события ----------
 document.addEventListener('click', ev => {

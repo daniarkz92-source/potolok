@@ -1131,5 +1131,6 @@ LANG_VAL.ro=[
 "· art. {0}",
 "OK",
 "Se calculează după pereții cu plintă: {0} m",
-"Potolok"
+"Potolok",
+"Data trecută 3D s-a închis singur, de aceea s-a activat calitatea «Ușor»."
 ];

@@ -1131,5 +1131,6 @@ LANG_VAL.uz=[
 "· art. {0}",
 "OK",
 "Galtelli devorlar bo‘yicha hisoblanadi: {0} m",
-"Potolok"
+"Potolok",
+"3D o‘tgan safar o‘zidan o‘zi yopilib qoldi, shuning uchun «Yengil» sifati yoqildi."
 ];

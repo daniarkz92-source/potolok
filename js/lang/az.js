@@ -1131,5 +1131,6 @@ LANG_VAL.az=[
 "· art. {0}",
 "OK",
 "Qaltelli divarlar üzrə hesablanır: {0} m",
-"Potolok"
+"Potolok",
+"3D ötən dəfə öz-özünə bağlandı, buna görə «Yüngül» keyfiyyəti açıldı."
 ];

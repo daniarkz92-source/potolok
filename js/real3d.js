@@ -13,6 +13,12 @@ export const RLV = {
   good: { fl: 0.035, wl: 0.05, cl: 0.08, tess: 0.085, cq: 0.03, S: 8, passes: [8, 24, 32, 32], dpr: 2, tex: 1024, probe: 256, msaa: 4, hdr: 1, refl: 0, acc: 16 },
   lite: { fl: 0.055, wl: 0.075, cl: 0.12, tess: 0.13, cq: 0.045, S: 4, passes: [8, 24, 32], dpr: 2, tex: 512, probe: 128, msaa: 4, hdr: 0, refl: 0, acc: 12 },
 };
+// настройки уровня с учётом памяти. thrift: 0 — памяти хватает; 1 — устройство до 4 ГБ; 2 — закрывался сам даже «Лёгкий».
+// px — сколько точек в кадре не больше, th — сколько потоков считают свет (каждый держит свою копию комнаты)
+export function rlv(level, thrift = 0, mem = 4) {
+  const L = RLV[level] || RLV.good; if (!thrift) return { ...L, px: 3.6e6, th: 5 }; if (thrift > 1) return { ...RLV.lite, dpr: 1.5, msaa: 0, probe: 64, acc: 8, px: 6e5, th: 1 };
+  const o = { msaa: 2, px: mem <= 3.2 ? 1.1e6 : 1.6e6, th: mem <= 3.2 ? 2 : 3, fold: 1024 }; return level === 'max' ? { ...RLV.good, dpr: 3, S: 16, refl: 1, acc: 24, ...o } : { ...L, ...o };
+}
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v, lum = (r, g, b) => .2126 * r + .7152 * g + .0722 * b;
 const BAY = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 const LAY = 5; // слой «исходников»: сами не рисуются, но нажатия и размеры по ним работают
@@ -84,7 +90,9 @@ function makeUnit(root, L, o) { // o.fix — светильник (свет бе
   } else { // кубик света: 6 направлений чуть ниже светильника
     const b = new THREE.Box3(); U.parts.forEach(Q => { for (let i = 0; i < Q.P.length; i += 3) b.expandByPoint(_v.set(Q.P[i], Q.P[i + 1], Q.P[i + 2])); }); const c = b.getCenter(new THREE.Vector3()); U.box = b; c.y = Math.min(c.y, -0.06);
     [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]].forEach(n => { pp.push(c.x, c.y, c.z); pn.push(...n); pr.push(0, 0, 0); }); }
-  U.pp = new Float32Array(pp); U.pn = new Float32Array(pn); U.pr = new Float32Array(pr); U.np = U.pp.length / 3; return U;
+  U.pp = new Float32Array(pp); U.pn = new Float32Array(pn); U.pr = new Float32Array(pr); U.np = U.pp.length / 3;
+  // обычные массивы JS занимают вдвое больше, а живут столько же, сколько комната, — оставляем плотные
+  U.parts.forEach(Q => { ['P', 'N', 'U', 'C', 'M', 'G'].forEach(k => { Q[k] = new Float32Array(Q[k]); }); Q.I = new Uint32Array(Q.I); Q.occ = new Int32Array(Q.occ); Q.rho = Q.vc = Q.tw = null; }); return U;
 }
 
 // ================== шейдер ==================
@@ -292,7 +300,7 @@ const acesG = (r, g, b) => { const q = [[.59719, .35458, .04823], [.076, .90834,
 export class Real3D {
   // o: { renderer, scene, cam, level, H, shape, night, inside, charts: [{mesh, kind, o, u, v, n, lu, lv, inside(x, y), rho, look}], lights: [...], entries, picks, dyn: Map, exposure(), onLit, still }
   constructor(o) {
-    Object.assign(this, o); this.L = RLV[o.level] || RLV.good; this.alive = true; this.gen = 0; this.units = new Map(); this.batches = []; this.group = new THREE.Group(); this.group.userData.real = true; this.scene.add(this.group); this.lit = 0;
+    Object.assign(this, o); this.L = o.L || rlv(o.level); this.alive = true; this.gen = 0; this.units = new Map(); this.batches = []; this.group = new THREE.Group(); this.group.userData.real = true; this.scene.add(this.group); this.lit = 0;
     const r = this.renderer, gl = r.getContext(); this.gl = gl; gl.getExtension('EXT_color_buffer_float'); gl.getExtension('EXT_color_buffer_half_float'); gl.getExtension('OES_texture_float_linear');
     this.fmt = this.pickFormat(); this.one = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); this.one.needsUpdate = true; this.black = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); this.black.needsUpdate = true;
     const zero = new THREE.CubeTexture(Array.from({ length: 6 }, () => { const c = document.createElement('canvas'); c.width = c.height = 1; return c; })); zero.needsUpdate = true; this.zero = zero;
@@ -346,12 +354,19 @@ export class Real3D {
     units.forEach(u => { const m = u.root.matrixWorld, e = m.elements; _n.getNormalMatrix(m); const ne = _n.elements; for (let i = 0; i < u.np; i++) { const a = i * 3, b = (NF + NC + u.p0 + i) * 3, x0 = u.pp[a], y0 = u.pp[a + 1], z0 = u.pp[a + 2], nx = u.pn[a], ny = u.pn[a + 1], nz = u.pn[a + 2]; P[b] = e[0] * x0 + e[4] * y0 + e[8] * z0 + e[12]; P[b + 1] = e[1] * x0 + e[5] * y0 + e[9] * z0 + e[13]; P[b + 2] = e[2] * x0 + e[6] * y0 + e[10] * z0 + e[14]; let X = ne[0] * nx + ne[3] * ny + ne[6] * nz, Y = ne[1] * nx + ne[4] * ny + ne[7] * nz, Z = ne[2] * nx + ne[5] * ny + ne[8] * nz; const l = Math.hypot(X, Y, Z) || 1; N[b] = X / l; N[b + 1] = Y / l; N[b + 2] = Z / l; const q = NF + NC + u.p0 + i; rot[q] = mk((i + u.p0) * .7548776662 + .31, (i + u.p0) * .5698402910); self[q] = u.fix ? 1 : 0; } });
     units.forEach(u => { for (let i = 0; i < u.np * 3; i++) rho[(NC + u.p0) * 3 + i] = clamp(u.pr[i], 0, .88); }); const veil = this.veil = new Uint8Array(NV); units.forEach(u => u.parts.forEach(Q => { if (Q.vp && Q.thin && Q.mt.transparent && !Q.mt.map) for (let i = 0; i < Q.vp.length; i++) veil[u.p0 + Q.vp[i]] = veil[u.p0 + Q.vp[i] + 1] = 1; })); this.chartRho();
     // треугольники для лучей
-    const T = [], TI = []; CH.forEach((c, ci) => { const g = c.mesh.geometry, p = g.attributes.position, ix = g.index.array, m = c.mesh.matrixWorld, v = i => { _v.fromBufferAttribute(p, i).applyMatrix4(m); return [_v.x, _v.y, _v.z]; }; c.flip = turned(g, m, c.n); for (let i = 0; i < ix.length; i += 3) { const a = v(ix[i]), b = v(ix[i + (c.flip ? 2 : 1)]), d = v(ix[i + (c.flip ? 1 : 2)]); T.push(...a, ...b, ...d); TI.push(-1 - ci, 0, 0, -1, 0, 0); } });
-    const edges = []; units.forEach(u => { if (u.fix) return; const m = u.root.matrixWorld, e = m.elements, b0 = NC + u.p0; u.parts.forEach(Q => { const vp = Q.vp, n1 = Q.P.length / 3, W = new Float32Array(n1 * 3); for (let i = 0; i < n1; i++) { const x0 = Q.P[i * 3], y0 = Q.P[i * 3 + 1], z0 = Q.P[i * 3 + 2]; W[i * 3] = e[0] * x0 + e[4] * y0 + e[8] * z0 + e[12]; W[i * 3 + 1] = e[1] * x0 + e[5] * y0 + e[9] * z0 + e[13]; W[i * 3 + 2] = e[2] * x0 + e[6] * y0 + e[10] * z0 + e[14]; }
-      for (let i = 0, t = 0; i < Q.I.length; i += 3, t++) { const a = Q.I[i], b = Q.I[i + 1], c = Q.I[i + 2], pa = vp[a], pb = vp[b], pc = vp[c]; if (pa !== pb) edges.push(u.p0 + pa, u.p0 + pb); if (pb !== pc) edges.push(u.p0 + pb, u.p0 + pc); if (pc !== pa) edges.push(u.p0 + pc, u.p0 + pa); if (Q.thin) { const e0 = u.p0 + 1; if (pa !== pb) edges.push(e0 + pa, e0 + pb); if (pb !== pc) edges.push(e0 + pb, e0 + pc); if (pc !== pa) edges.push(e0 + pc, e0 + pa); } const oc = Q.occ[t]; if (!oc) continue; T.push(W[a * 3], W[a * 3 + 1], W[a * 3 + 2], W[b * 3], W[b * 3 + 1], W[b * 3 + 2], W[c * 3], W[c * 3 + 1], W[c * 3 + 2]); if (oc === -2) TI.push(b0 + pa, b0 + pb, b0 + pc, b0 + pa + 1, b0 + pb + 1, b0 + pc + 1); else TI.push(b0 + pa, b0 + pb, b0 + pc, oc < 0 ? -1 : b0 + vp[a + oc], oc < 0 ? 0 : b0 + vp[b + oc], oc < 0 ? 0 : b0 + vp[c + oc]); } }); });
+    let nt = 0, nd = 0; CH.forEach(c => { nt += c.mesh.geometry.index.count / 3; }); units.forEach(u => { if (!u.fix) u.parts.forEach(Q => { const t = Q.I.length / 3; nd += t * (Q.thin ? 12 : 6); for (let i = 0; i < t; i++) if (Q.occ[i]) nt++; }); });
+    const T = new Float32Array(nt * 9), TI = new Int32Array(nt * 6), ed = new Uint32Array(nd); let tn = 0, en = 0; // сразу плотные массивы нужного размера: обычные на большой комнате съедали до 100 МБ
+    const edge = (a, b) => { ed[en++] = a; ed[en++] = b; };
+    CH.forEach((c, ci) => { const g = c.mesh.geometry, p = g.attributes.position, ix = g.index.array, m = c.mesh.matrixWorld, v = (i, o) => { _v.fromBufferAttribute(p, i).applyMatrix4(m); T[o] = _v.x; T[o + 1] = _v.y; T[o + 2] = _v.z; }; c.flip = turned(g, m, c.n); for (let i = 0; i < ix.length; i += 3, tn++) { const o = tn * 9; v(ix[i], o); v(ix[i + (c.flip ? 2 : 1)], o + 3); v(ix[i + (c.flip ? 1 : 2)], o + 6); TI[tn * 6] = -1 - ci; TI[tn * 6 + 3] = -1; } });
+    units.forEach(u => { if (u.fix) return; const e = u.root.matrixWorld.elements, b0 = NC + u.p0; u.parts.forEach(Q => { const vp = Q.vp, n1 = Q.P.length / 3, W = new Float32Array(n1 * 3); for (let i = 0; i < n1; i++) { const x0 = Q.P[i * 3], y0 = Q.P[i * 3 + 1], z0 = Q.P[i * 3 + 2]; W[i * 3] = e[0] * x0 + e[4] * y0 + e[8] * z0 + e[12]; W[i * 3 + 1] = e[1] * x0 + e[5] * y0 + e[9] * z0 + e[13]; W[i * 3 + 2] = e[2] * x0 + e[6] * y0 + e[10] * z0 + e[14]; }
+      for (let i = 0, t = 0; i < Q.I.length; i += 3, t++) {
+        const a = Q.I[i], b = Q.I[i + 1], c = Q.I[i + 2], pa = vp[a], pb = vp[b], pc = vp[c]; for (let q = 0; q < (Q.thin ? 2 : 1); q++) { const e0 = u.p0 + q; if (pa !== pb) edge(e0 + pa, e0 + pb); if (pb !== pc) edge(e0 + pb, e0 + pc); if (pc !== pa) edge(e0 + pc, e0 + pa); }
+        const oc = Q.occ[t]; if (!oc) continue; for (let k = 0; k < 3; k++) { T[tn * 9 + k] = W[a * 3 + k]; T[tn * 9 + 3 + k] = W[b * 3 + k]; T[tn * 9 + 6 + k] = W[c * 3 + k]; } const o = tn++ * 6; TI[o] = b0 + pa; TI[o + 1] = b0 + pb; TI[o + 2] = b0 + pc;
+        if (oc === -2) { TI[o + 3] = b0 + pa + 1; TI[o + 4] = b0 + pb + 1; TI[o + 5] = b0 + pc + 1; } else if (oc < 0) TI[o + 3] = -1; else { TI[o + 3] = b0 + vp[a + oc]; TI[o + 4] = b0 + vp[b + oc]; TI[o + 5] = b0 + vp[c + oc]; }
+      } }); }); const edges = ed.subarray(0, en);
     // соседи точек (сглаживание)
     const nb0 = new Uint32Array(NV + 1); for (let i = 0; i < edges.length; i++) nb0[edges[i] + 1]++; for (let i = 0; i < NV; i++) nb0[i + 1] += nb0[i]; const nb = new Uint32Array(edges.length), fill = nb0.slice(); for (let i = 0; i < edges.length; i += 2) { nb[fill[edges[i]]++] = edges[i + 1]; nb[fill[edges[i + 1]]++] = edges[i]; }
-    this.D = { P, N, rot, self, skip, cskip, T: new Float32Array(T), TI: new Int32Array(TI), nb, nb0, NF, NC, NV, NG }; this.meshes(); this.prepMs = performance.now() - t0;
+    this.D = { P, N, rot, self, skip, cskip, T, TI, nb, nb0, NF, NC, NV, NG }; this.meshes(); this.prepMs = performance.now() - t0;
   }
   chartRho() { this.charts.forEach(c => { for (let i = 0; i < c.cw * c.ch; i++) for (let k = 0; k < 3; k++) this.rho[(c.base + i) * 3 + k] = clamp(c.rho[k], 0, .88); }); }
   // ---------- сетки для рисования: всё неподвижное склеено по материалам, своя мебель — отдельно (её двигают)
@@ -390,7 +405,7 @@ export class Real3D {
     return this.mat(c.kind + '|' + (m.key || '') + def.join(), def, uni);
   }
   planarU(k) { const p = this['pl_' + k] || (this['pl_' + k] = { uRt: { value: this.black }, uRm: { value: new THREE.Matrix4() }, uRp: { value: new THREE.Vector4(0, 1, 1000, 0) }, uRk: { value: 0 } }); return p; }
-  setFloor(m) { const c = this.charts.find(x => x.kind === 'floor'); c.mat = m; c.rough = m.rough; c.rho = m.rho; c.size = m.size; const b = this.batches.find(x => x.chart === 'floor'); b.mesh.material = this.chartMat(c); const uv = b.mesh.geometry.attributes.uv, u0 = c.mesh.geometry.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, u0.getX(i) / c.size, u0.getY(i) / c.size); uv.needsUpdate = true; const M = b.mesh.geometry.attributes.aM; for (let i = 0; i < M.count; i++) M.setX(i, m.rough); M.needsUpdate = true; this.relight(true); }
+  setFloor(m) { const c = this.charts.find(x => x.kind === 'floor'), was = c.mat; c.mat = m; ['map', 'nrm', 'arm'].forEach(k => { if (was[k] && was[k] !== m[k]) was[k].dispose(); }); /* прежний пол — прочь из видеопамяти */ c.rough = m.rough; c.rho = m.rho; c.size = m.size; const b = this.batches.find(x => x.chart === 'floor'); b.mesh.material = this.chartMat(c); const uv = b.mesh.geometry.attributes.uv, u0 = c.mesh.geometry.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, u0.getX(i) / c.size, u0.getY(i) / c.size); uv.needsUpdate = true; const M = b.mesh.geometry.attributes.aM; for (let i = 0; i < M.count; i++) M.setX(i, m.rough); M.needsUpdate = true; this.relight(true); }
   // материал сменил цвет (плинтус вслед за полом): правим цвет вершин и отражённый свет, лучи не пересчитываем
   recolor(mt) {
     const c = mt.color, av = texAvg(mt.map), NC = this.D.NC;
@@ -401,28 +416,32 @@ export class Real3D {
   // ---------- расчёт света
   fitLamps() { [...this.entries.values()].forEach(e => (e.real || []).forEach(l => { const u = l.fix && this.units.get(l.fix); if (!u || !u.box) return; const m = l.fix.matrixWorld.elements, b = u.box; if (l.ch) { l.p[1] = Math.min(m[13] + (b.min.y + b.max.y) / 2, m[13] - .32); l.r = clamp(Math.max(b.max.x - b.min.x, b.max.z - b.min.z) * .36, .08, .5); } else l.p[1] = Math.min(l.p[1], m[13] + b.min.y - .004); })); }
   lightRows() { this.fitLamps(); const E = [...this.entries.values()].filter(e => e.real && e.real.length), rows = [], pos = []; const bg = new Map(); (this.base || []).forEach(l => { const k = l.type + l.c.join(); if (!bg.has(k)) bg.set(k, []); bg.get(k).push(l); }); bg.forEach(real => E.push({ real, on: true, base: true, soft: real[0].type === 4 })); this.ents = E; E.forEach((e, i) => { const c = new THREE.Vector3(); e.real.forEach(l => { const r = new Float32Array(24); r.set([l.type, ...l.p, ...(l.d || [0, -1, 0]), l.I, l.r || 0, l.co ?? 0, l.ci ?? 0, l.pw ?? 1, ...(l.q || [0, 0, 0]), ...(l.w || [0, 0, 0]), i, l.sh === false ? 0 : 1, l.tmin ?? .02]); rows.push(r); c.x += l.p[0] + (l.type === 2 ? (l.q[0] - l.p[0]) / 2 : 0); c.y += l.type === 3 ? l.d[1] * 50 : l.p[1]; c.z += l.p[2] + (l.type === 2 ? (l.q[2] - l.p[2]) / 2 : 0); }); pos.push(c.x / e.real.length, c.y / e.real.length, c.z / e.real.length); }); const a = new Float32Array(rows.length * 24); rows.forEach((r, i) => a.set(r, i * 24)); this.lpos = new Float32Array(pos); return a; }
-  threads() { const c = navigator.hardwareConcurrency || 4; return clamp(c >= 8 ? 5 : c >= 6 ? 4 : c - 1, 1, 5); }
+  threads() { const c = navigator.hardwareConcurrency || 4; return clamp(c >= 8 ? 5 : c >= 6 ? 4 : c - 1, 1, this.L.th || 5); }
   start() { // пересчитать всё (открытие, мебель передвинули): старый свет остаётся, пока не готов новый
-    const g = ++this.gen, D = this.D, L = this.L, t0 = performance.now(), PS = this.passes = this.night ? L.passes : L.passes.concat(this.level === 'lite' ? [32] : [64]), KM = PS.reduce((a, b) => a + b, 0); this.t0 = t0; const lights = this.lightRows(), NE = Math.max(1, this.ents.length);
-    if (!this.pool) { const n = this.threads(); this.pool = Array.from({ length: n }, (_, i) => { const w = { busy: 0 }; w.h = spawn(m => this.msg(w, m), this.noWorker); return w; }); this.solver = {}; this.solver.h = spawn(m => this.msg(this.solver, m), this.noWorker); if (!this.pool[0].h.worker) { this.pool.slice(1).forEach(w => w.h.stop()); this.pool.length = 1; } }
+    clearTimeout(this.restT); const g = ++this.gen, D = this.D, L = this.L, t0 = performance.now(), PS = this.passes = this.night ? L.passes : L.passes.concat(this.level === 'lite' ? [32] : [64]), KM = PS.reduce((a, b) => a + b, 0); this.t0 = t0; const lights = this.lightRows(), NE = Math.max(1, this.ents.length);
+    if (!this.pool) { const n = this.threads(); this.pool = Array.from({ length: n }, (_, i) => { const w = { busy: 0 }; w.h = spawn(m => this.msg(w, m), this.noWorker); return w; }); if (!this.solver) { const q = this.solver = {}; q.h = spawn(m => this.msg(q, m), this.noWorker); } if (!this.pool[0].h.worker) { this.pool.slice(1).forEach(w => w.h.stop()); this.pool.length = 1; } }
     const charts = this.charts.map(c => ({ o: c.o, u: c.u, v: c.v, su: c.su, sv: c.sv, w: c.w, h: c.h, cw: c.cw, ch: c.ch, base: c.base, fbase: c.fbase, ax: c.ax, ay: c.ay }));
-    this.pool.forEach(w => { w.busy = 0; w.h.post({ t: 'trace', gen: g, tris: D.T, info: D.TI, P: D.P, N: D.N, rot: D.rot, self: D.self, charts, lights, NF: D.NF, NG: D.NG, NE }); });
-    this.solver.h.post({ t: 'solver', gen: g, NF: D.NF, NG: D.NG, NC: D.NC, NE, KM, charts, aw: this.aw, ah: this.ah, skip: D.skip, cskip: D.cskip, nb: D.nb, nb0: D.nb0, rho: this.rho, K0: PS[0], fine: this.ents.map(e => e.soft ? [1, 2, 1] : e.real[0].type === 2 ? [] : L.S <= 4 ? [1, 2] : L.S <= 8 ? [1] : []), veil: this.veil, lpos: this.lpos, vpos: D.P.subarray((D.NF + D.NC) * 3) });
+    this.pool.forEach(w => { w.busy = 0; w.q = []; w.h.post({ t: 'trace', gen: g, tris: D.T, info: D.TI, P: D.P, N: D.N, rot: D.rot, self: D.self, charts, lights, NF: D.NF, NG: D.NG, NE }); });
+    this.solver.h.post({ t: 'solver', gen: g, NF: D.NF, NG: D.NG, NC: D.NC, NE, KM, charts, aw: this.aw, ah: this.ah, skip: D.skip, cskip: D.cskip, nb: D.nb, nb0: D.nb0, rho: this.rho, K0: PS[0], fine: this.ents.map(e => e.soft ? [1, 2, 1] : e.real[0].type === 2 ? [] : L.S <= 4 ? [1, 2] : L.S <= 8 ? [1] : []), veil: this.veil, lpos: this.lpos, vpos: D.P.slice((D.NF + D.NC) * 3) });
+    if (this.solver.h.worker && this.pool[0].h.worker) ['P', 'N', 'rot', 'self', 'skip', 'cskip', 'T', 'TI', 'nb', 'nb0'].forEach(k => { const b = D[k].buffer; if (b.transfer) try { b.transfer(0); } catch (e) { } });
+    this.D = { NF: D.NF, NC: D.NC, NV: D.NV, NG: D.NG }; // потоки получили свои копии — здесь эти десятки мегабайт больше не нужны (перед новым расчётом их соберёт build)
     // очередь: сначала быстрый проход, потом точнее
     const jobs = [], n = D.NF + D.NG, st = 768, push = (stage, o, a, b) => { for (let i = a; i < b; i += st) jobs.push({ stage, m: { t: 'job', gen: g, from: i, to: Math.min(b, i + st), ...o } }); };
     push(0, { k: 'direct', S: 2 }, 0, D.NF); push(0, { k: 'direct', S: 2 }, D.NF + D.NC, n); let k = 0; PS.forEach((q, i) => { push(i, { k: 'hits', k0: k, k1: k + q }, D.NF, n); k += q; if (i === 0) { push(1, { k: 'hits', k0: 0, k1: 4 }, 0, D.NF); push(1, { k: 'direct', S: L.S }, 0, D.NF); push(1, { k: 'direct', S: L.S }, D.NF + D.NC, n); } });
     jobs.sort((a, b) => a.stage - b.stage); this.jobs = jobs; this.left = []; jobs.forEach(j => { this.left[j.stage] = (this.left[j.stage] || 0) + 1; }); this.stage = 0; this.Kready = 0; this.total = jobs.length; this.doneN = 0; this.pool.forEach(w => this.feed(w));
   }
-  feed(w) { while (w.busy < 2 && this.jobs && this.jobs.length) { const j = this.jobs.shift(); w.busy++; w.h.post({ ...j.m }); (w.q = w.q || []).push(j); } }
+  feed(w) { while (w.busy < 2 && this.jobs && this.jobs.length) { const j = this.jobs.shift(); w.busy++; w.h.post({ ...j.m }); w.q.push(j); } }
   msg(w, m) {
     if (!this.alive) return; if (m.t === 'fail') { this.onFail && this.onFail(m.msg); return; } if (m.t === 'inited') return;
     if (m.t === 'direct' || m.t === 'hits') {
       if (m.gen !== this.gen) { return; } w.busy--; const j = w.q.shift(); this.solver.h.post(m, [m.r.buffer]); this.doneN++;
       if (--this.left[j.stage] === 0) { let s = this.stage; while (s < this.left.length && !this.left[s]) { this.Kready += this.passes[s] || 0; s++; } if (s !== this.stage) { this.stage = s; this.solve(); } }
-      this.feed(w); return;
+      this.feed(w); if (this.doneN === this.total) this.restT = setTimeout(() => this.rest(), this.L.th < 5 ? 200 : 5000); return;
     }
     if (m.t === 'lit') { this.solving = false; if (m.gen === this.gen) this.apply(m); if (this.again) { this.again = false; this.solve(); } }
   }
+  // всё посчитано: лучевики держат по копии комнаты (до 100 МБ каждый) — отпускаем; мебель передвинут — start позовёт новых
+  rest() { if (!this.alive || !this.pool || this.jobs.length) return; this.pool.forEach(w => w.h.stop()); this.pool = null; }
   weights() { const w = new Float32Array(this.ents.length * 3 || 3); this.ents.forEach((e, i) => { if (e.on === false) return; const c = e.real[0].c; w[i * 3] = c[0]; w[i * 3 + 1] = c[1]; w[i * 3 + 2] = c[2]; }); return w; }
   solve() { if (!this.alive || !this.Kready) return; if (this.solving) { this.again = true; return; } this.solving = true; this.solver.h.post({ t: 'solve', gen: this.gen, id: ++this.sid, w: this.weights(), K: this.Kready, bounces: 5, rho: this.rhoNew ? this.rho : null, amb: this.amb }); this.rhoNew = false; }
   relight(rho) { if (rho) { this.chartRho(); this.rhoNew = true; } this.emissive(); this.solve(); }
@@ -469,7 +488,7 @@ white() { const c = this.wbc || [1, 1, 1], L = lum(...c), k = this.night ? .8 : 
   }
   // зеркальный кадр относительно пола или потолка
   mirror(k, y, ny) {
-    const p = this.planarU(k), rk = k === 'f' ? 'rtRf' : 'rtRc', kq = this.moving ? .5 : this.L.refl ? .75 : .5; let rt = this[rk]; const w = Math.round(this.rtS.width * kq), h = Math.round(this.rtS.height * kq); if (!rt || rt.width !== w) { rt && rt.dispose(); rt = this[rk] = this.rt(w, h, { depth: true, alpha: true, mips: true, samples: this.moving ? 0 : 4 }); }
+    const p = this.planarU(k), rk = k === 'f' ? 'rtRf' : 'rtRc', kq = this.moving ? .5 : this.L.refl ? .75 : .5; let rt = this[rk]; const w = Math.round(this.rtS.width * kq), h = Math.round(this.rtS.height * kq); if (!rt || rt.width !== w) { rt && rt.dispose(); rt = this[rk] = this.rt(w, h, { depth: true, alpha: true, mips: true, samples: this.moving || (this.fmt.hf && this.L.acc > 1) ? 0 : 4 }); /* стоим — края сглаживает накопление кадров */ }
     const cam = this.cam, vc = this.vcam || (this.vcam = new THREE.PerspectiveCamera()), cp = new THREE.Vector3().setFromMatrixPosition(cam.matrixWorld); if ((cp.y - y) * ny <= 0) return;
     const rot = new THREE.Matrix4().extractRotation(cam.matrixWorld), la = new THREE.Vector3(0, 0, -1).applyMatrix4(rot), up = new THREE.Vector3(0, 1, 0).applyMatrix4(rot); vc.position.set(cp.x, 2 * y - cp.y, cp.z); la.y = -la.y; up.y = -up.y; vc.up.copy(up).negate(); vc.lookAt(vc.position.clone().add(la)); vc.far = cam.far; vc.near = cam.near; vc.updateMatrixWorld(); vc.matrixWorldInverse.copy(vc.matrixWorld).invert(); vc.projectionMatrix.copy(cam.projectionMatrix);
     p.uRm.value.set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1).multiply(vc.projectionMatrix).multiply(vc.matrixWorldInverse);
@@ -505,7 +524,7 @@ white() { const c = this.wbc || [1, 1, 1], L = lum(...c), k = this.night ? .8 : 
     B.forEach((b, i) => { const s = i ? B[i - 1] : S; d.uS.value = s.texture; d.uPx.value.set((i ? 1 : 1.5) / s.width, (i ? 1 : 1.5) / s.height); d.uK.value = i ? 0 : .02; this.quad(P.down, b); });
     const ac = r.autoClear; r.autoClear = false; for (let i = B.length - 1; i > 0; i--) { u.uS.value = B[i].texture; u.uPx.value.set(.5 / B[i].width, .5 / B[i].height); u.uW.value = .62; this.quad(P.up, B[i - 1]); } r.autoClear = ac; return B[0];
   }
-  dispose() { this.alive = false; (this.pool || []).forEach(w => w.h.stop()); this.solver && this.solver.h.stop(); this.batches.forEach(b => b.mesh.geometry.dispose()); this.mats.forEach(m => m.dispose()); this.flats.forEach(m => m.dispose()); ['rtS', 'rtA', 'rtM', 'rtRf', 'rtRc', 'cube'].forEach(k => this[k] && this[k].dispose()); (this.rtB || []).forEach(x => x.dispose()); this.lmT && this.lmT.dispose(); }
+  dispose() { this.alive = false; clearTimeout(this.restT); (this.pool || []).forEach(w => w.h.stop()); this.solver && this.solver.h.stop(); this.batches.forEach(b => b.mesh.geometry.dispose()); this.mats.forEach(m => m.dispose()); this.flats.forEach(m => m.dispose()); ['rtS', 'rtA', 'rtM', 'rtRf', 'rtRc', 'cube'].forEach(k => this[k] && this[k].dispose()); (this.rtB || []).forEach(x => x.dispose()); this.lmT && this.lmT.dispose(); }
 }
 // лицевая сторона плоскости смотрит не в комнату → порядок вершин надо перевернуть
 function turned(g, m, n) { const p = g.attributes.position, ix = g.index.array, v = i => new THREE.Vector3().fromBufferAttribute(p, i).applyMatrix4(m); let s = 0; for (let i = 0; i < ix.length; i += 3) { const a = v(ix[i]); s += v(ix[i + 1]).sub(a).cross(v(ix[i + 2]).sub(a)).dot(new THREE.Vector3(...n)); } return s < 0; }

@@ -8,6 +8,8 @@ export function bakeCore(post, bytes) {
   const f32 = (p, n) => new Float32Array(ex.memory.buffer, p >>> 0, n), u32 = (p, n) => new Uint32Array(ex.memory.buffer, p >>> 0, n), i32 = (p, n) => new Int32Array(ex.memory.buffer, p >>> 0, n), u8 = (p, n) => new Uint8Array(ex.memory.buffer, p >>> 0, n);
   const need = n => { const p = ex.alloc(n); if (!p) throw new Error('memory'); return p >>> 0; };
   const putF = a => { const p = need(a.length * 4); f32(p, a.length).set(a); return p; }, putU = a => { const p = need(a.length * 4); u32(p, a.length).set(a); return p; }, putI = a => { const p = need(a.length * 4); i32(p, a.length).set(a); return p; }, putB = a => { const p = need(a.length); u8(p, a.length).set(a); return p; };
+  // присланные массивы уже лежат в памяти вычислителя — отдаём копию сразу, не дожидаясь уборки мусора (только в отдельном потоке: там это своя копия)
+  const drop = (m, ks) => { if (bakeCore.own) ks.forEach(k => { const b = m[k] && m[k].buffer; if (b && b.transfer) try { b.transfer(0); } catch (e) { } m[k] = null; }); };
   // ---- лучевик
   function initTrace(m) {
     ex.reset(); S = { gen: m.gen, NF: m.NF, NG: m.NG, NE: m.NE };
@@ -16,7 +18,7 @@ export function bakeCore(post, bytes) {
     m.charts.forEach((c, i) => { const o = i * 16; cf.set([c.o[0], c.o[1], c.o[2], c.u[0], c.u[1], c.u[2], c.v[0], c.v[1], c.v[2], c.su, c.sv], o); ci[o + 11] = c.cw; ci[o + 12] = c.ch; ci[o + 13] = c.base; });
     const cp = need(cb.byteLength || 16); u8(cp, cb.byteLength).set(new Uint8Array(cb)); ex.charts(cp);
     ex.lights(putF(m.lights), m.lights.length / 24, m.NE); ex.bvh(tp, ti, m.tris.length / 9);
-    S.scratch = ex.mark();
+    S.scratch = ex.mark(); drop(m, ['tris', 'info', 'P', 'N', 'rot', 'self']);
   }
   function job(m) {
     if (!S || m.gen !== S.gen) return; ex.release(S.scratch); const n = m.to - m.from;
@@ -29,13 +31,13 @@ export function bakeCore(post, bytes) {
     S = { ...m, e: new Float32Array((NF + NG) * NE), hits: need(NG * KM * 4), D: need((NG + 2) * 16), R: need((NG + 2) * 16), I: need((NG + 2) * 16), B: need((NG + 2) * 16), K: 0, inv: null, cnt: null };
     f32(S.I, (NG + 2) * 4).fill(0); S.first = true;
   }
-  function direct(m) { if (S && m.gen === S.gen) S.e.set(m.r, m.from * S.NE); }
+  function direct(m) { if (S && m.gen === S.gen) S.e.set(m.r, m.from * S.NE); drop(m, ['r']); }
   function hits(m) { // раскладываем проходы: K0 лучей первого прохода, затем следующего — по точкам подряд
     if (!S || m.gen !== S.gen) return; const { NF, NG, KM } = S;
     if (m.from < NF) { // короткая проверка мелких точек: не внутри ли мебели
       if (!S.fbad) S.fbad = new Uint8Array(NF); const K = m.k1 - m.k0; for (let i = m.from, q = 0; i < m.to; i++) { let b = 0; for (let k = 0; k < K; k++) if (m.r[q++] === NG + 1) b++; S.fbad[i] = b * 2 >= K ? 1 : 0; } return;
     }
-    const h = u32(S.hits, NG * KM), K = m.k1 - m.k0; for (let i = m.from - NF, q = 0; i < m.to - NF; i++, q += K) h.set(m.r.subarray(q, q + K), i * KM + m.k0);
+    const h = u32(S.hits, NG * KM), K = m.k1 - m.k0; for (let i = m.from - NF, q = 0; i < m.to - NF; i++, q += K) h.set(m.r.subarray(q, q + K), i * KM + m.k0); drop(m, ['r']);
   }
   const half = new Float32Array(1), halfI = new Uint32Array(half.buffer);
   const toHalf = v => { if (!(v > 6e-5)) return 0; if (v > 60000) return 0x7bff; half[0] = v; const x = halfI[0]; return ((x >>> 23) - 112 << 10) | (x >>> 13 & 1023); };
@@ -76,8 +78,7 @@ export function bakeCore(post, bytes) {
     const D = f32(S.D, (NG + 2) * 4), R = f32(S.R, (NG + 2) * 4), I = f32(S.I, (NG + 2) * 4), rho = m.rho || S.rho; if (m.rho) S.rho = m.rho;
     for (let i = 0; i < NG; i++) { const a = i * 4, b = (NF + i) * 3, k = ok[i]; D[a] = k ? E[b] : 0; D[a + 1] = k ? E[b + 1] : 0; D[a + 2] = k ? E[b + 2] : 0; R[a] = rho[i * 3]; R[a + 1] = rho[i * 3 + 1]; R[a + 2] = rho[i * 3 + 2]; }
     if (K) {
-      let hp = S.hits; if (K !== KM) { const mk = ex.mark(); hp = need(NG * K * 4); const h = u32(S.hits, NG * KM), q = u32(hp, NG * K); for (let i = 0; i < NG; i++) q.set(h.subarray(i * KM, i * KM + K), i * K); ex.solve(hp, NG, K, S.D, S.R, S.I, S.B, S.first ? m.bounces + 1 : m.bounces); ex.release(mk); }
-      else ex.solve(hp, NG, K, S.D, S.R, S.I, S.B, S.first ? m.bounces + 1 : m.bounces); S.first = false;
+      ex.solve(S.hits, NG, K, KM, S.D, S.R, S.I, S.B, S.first ? m.bounces + 1 : m.bounces); S.first = false;
     }
     const In = f32(S.I, (NG + 2) * 4), amb = m.amb || [0, 0, 0];
     // карты света плоскостей: прямой + плавно растянутый отражённый
@@ -121,7 +122,7 @@ let URLB = null;
 export function spawn(onmsg, forceMain) {
   const bytes = bin(SIMD_OK ? SIMD : BASE);
   if (!forceMain && typeof Worker !== 'undefined') try {
-    if (!URLB) URLB = URL.createObjectURL(new Blob([`${bakeCore.toString()}\nlet h=null;onmessage=e=>{if(!h){h=bakeCore((m,t)=>postMessage(m,t||[]),e.data);return}h(e.data)}`], { type: 'text/javascript' }));
+    if (!URLB) URLB = URL.createObjectURL(new Blob([`${bakeCore.toString()}\nbakeCore.own=1;let h=null;onmessage=e=>{if(!h){h=bakeCore((m,t)=>postMessage(m,t||[]),e.data);return}h(e.data)}`], { type: 'text/javascript' }));
     const w = new Worker(URLB); w.onmessage = e => onmsg(e.data); w.onerror = e => { e.preventDefault && e.preventDefault(); onmsg({ t: 'fail', msg: 'worker ' + (e.message || '') }); }; w.postMessage(bytes);
     return { post: (m, t) => w.postMessage(m, t || []), stop: () => w.terminate(), worker: true };
   } catch (e) { /* ниже — основной поток */ }

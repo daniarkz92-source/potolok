@@ -1131,5 +1131,6 @@ LANG_VAL.tk=[
 "· art. {0}",
 "OK",
 "Galtelli diwarlar boýunça hasaplanýar: {0} m",
-"Potolok"
+"Potolok",
+"3D geçen gezek öz-özünden ýapyldy, şonuň üçin «Ýeňil» hili açyldy."
 ];
