@@ -233,7 +233,7 @@ void main() {
   { vec3 Nt = N - Ng; E *= clamp(1. + dot(Nt, vec3(0., 1., 0.)) * .6 + (Nt.x + Nt.z) * .3, .6, 1.4); }
 #endif
 #else
-  vec3 E = vE;
+  vec3 E = max(vE, vec3(0.));
 #ifdef NRM
   { vec3 D = vD.xyz; float f = length(D) > .2 ? vD.w : 0.; D = normalize(D + vec3(0., 1e-3, 0.)); float k = dot(Ng, D), a = max(k, .2), b = max(dot(N, D), 0.); f *= clamp(k * 3., 0., 1.); E *= clamp(mix(1. + (N.y - Ng.y) * .35, b / a, f), .55, 1.7); }
 #endif
@@ -320,7 +320,7 @@ export class Real3D {
   }
   // ---------- материалы
   mat(key, def, uni = {}, o = {}) {
-    if (this.mats.has(key)) return this.mats.get(key); const D = {}; def.forEach(d => D[d] = 1); if (this.L.hdr) D.CEN = 1;
+    if (this.mats.has(key)) return this.mats.get(key); const D = {}; def.forEach(d => D[d] = 1); if (this.L.hdr && !this.L.plain) D.CEN = 1;
     const m = S3(VS, FS, { ...this.U, ...uni }, { defines: D, ...o }); this.mats.set(key, m); return m;
   }
   flat(mt) { // вид из окна, ореолы, рамка
@@ -399,7 +399,7 @@ export class Real3D {
     });
   }
   chartMat(c) {
-    const m = c.mat; if (c.kind === 'ceil') { const s = c.look === 'SATIN' ? 1 : c.look === 'GLOSS' ? 2 : 0; return this.mat('ceil' + s, ['CHART', 'TINT', 'CEIL'].concat(s ? ['PLANAR'] : this.L.hdr ? ['DULL', 'GRAIN'] : ['DULL']), { uCol: c.col, ...(s ? this.planarU('c') : {}) }); }
+    const m = c.mat; if (c.kind === 'ceil') { const s = c.look === 'SATIN' ? 1 : c.look === 'GLOSS' ? 2 : 0; return this.mat('ceil' + s, ['CHART', 'TINT', 'CEIL'].concat(s ? ['PLANAR'] : this.L.hdr && !this.L.plain ? ['DULL', 'GRAIN'] : ['DULL']), { uCol: c.col, ...(s ? this.planarU('c') : {}) }); }
     const uni = { uCol: c.col, map: { value: m.map || this.one }, nrm: { value: m.nrm || this.one }, arm: { value: m.arm || this.one }, uNs: { value: m.ns ?? 1 } }, def = ['CHART', 'TINT', 'MAP'], wall = c.kind === 'wall'; if (wall) def.push('DULL'); if (m.nrm && (!wall || this.L.hdr)) def.push('NRM'); if (m.arm && !wall) def.push('ARM'); if (m.tint) { def.push('SHADE'); uni.uTint = { value: m.tint }; }
     if (c.kind === 'floor' && this.L.refl) { def.push('PLANAR'); Object.assign(uni, this.planarU('f')); }
     return this.mat(c.kind + '|' + (m.key || '') + def.join(), def, uni);
@@ -524,7 +524,8 @@ white() { const c = this.wbc || [1, 1, 1], L = lum(...c), k = this.night ? .8 : 
     B.forEach((b, i) => { const s = i ? B[i - 1] : S; d.uS.value = s.texture; d.uPx.value.set((i ? 1 : 1.5) / s.width, (i ? 1 : 1.5) / s.height); d.uK.value = i ? 0 : .02; this.quad(P.down, b); });
     const ac = r.autoClear; r.autoClear = false; for (let i = B.length - 1; i > 0; i--) { u.uS.value = B[i].texture; u.uPx.value.set(.5 / B[i].width, .5 / B[i].height); u.uW.value = .62; this.quad(P.up, B[i - 1]); } r.autoClear = ac; return B[0];
   }
-  dispose() { this.alive = false; clearTimeout(this.restT); (this.pool || []).forEach(w => w.h.stop()); this.solver && this.solver.h.stop(); this.batches.forEach(b => b.mesh.geometry.dispose()); this.mats.forEach(m => m.dispose()); this.flats.forEach(m => m.dispose()); ['rtS', 'rtA', 'rtM', 'rtRf', 'rtRc', 'cube'].forEach(k => this[k] && this[k].dispose()); (this.rtB || []).forEach(x => x.dispose()); this.lmT && this.lmT.dispose(); }
+  // hold(материал) → true: видеоконтекст ещё понадобится, материал остаётся держать сборку шейдера
+  dispose(hold = () => false) { this.alive = false; const free = m => { if (m && m.isMaterial && !hold(m)) m.dispose(); }; clearTimeout(this.restT); (this.pool || []).forEach(w => w.h.stop()); this.solver && this.solver.h.stop(); this.batches.forEach(b => b.mesh.geometry.dispose()); this.mats.forEach(m => { free(m.userData.plain); free(m); }); this.flats.forEach(free); free(this.glassM); Object.values(this.post).forEach(free); this.post.q.geometry.dispose(); [this.one, this.black, this.zero].forEach(t => t.dispose()); ['rtS', 'rtA', 'rtM', 'rtRf', 'rtRc', 'cube'].forEach(k => this[k] && this[k].dispose()); (this.rtB || []).forEach(x => x.dispose()); this.lmT && this.lmT.dispose(); }
 }
 // лицевая сторона плоскости смотрит не в комнату → порядок вершин надо перевернуть
 function turned(g, m, n) { const p = g.attributes.position, ix = g.index.array, v = i => new THREE.Vector3().fromBufferAttribute(p, i).applyMatrix4(m); let s = 0; for (let i = 0; i < ix.length; i += 3) { const a = v(ix[i]); s += v(ix[i + 1]).sub(a).cross(v(ix[i + 2]).sub(a)).dot(new THREE.Vector3(...n)); } return s < 0; }

@@ -1161,8 +1161,9 @@ function learned(v) { try { if (v) localStorage.setItem('ptlk.3dauto', v); else 
 export function autoLevel(hint) { const a = ORD.indexOf(guessLevel(hint)), m = learned(); return ORD[m >= 0 ? Math.min(a, m) : a]; }
 // видеокарта из простых (Adreno 610, Mali-G52…): «Максимум» ей не по силам, сколько бы памяти ни было
 let GPU = null;
-function weakGPU() {
-  if (GPU === null) try { const g = document.createElement('canvas').getContext('webgl2'), e = g && g.getExtension('WEBGL_debug_renderer_info'); GPU = String(g ? g.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : g.RENDERER) : ''); const x = g && g.getExtension('WEBGL_lose_context'); x && x.loseContext(); } catch (e) { GPU = ''; }
+const gpuName = g => { const e = g && g.getExtension('WEBGL_debug_renderer_info'); return String(g ? g.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : g.RENDERER) : ''); };
+function weakGPU(gl) { // gl — уже открытый видеоконтекст: лишний ради проверки не заводим
+  if (GPU === null) try { if (gl) GPU = gpuName(gl); else { const g = document.createElement('canvas').getContext('webgl2'); GPU = gpuName(g); const x = g && g.getExtension('WEBGL_lose_context'); x && x.loseContext(); } } catch (e) { GPU = ''; }
   return /Adreno[^0-9]*([1-5]\d\d|6[01]\d)\b|Mali-(4|T|G31|G51|G52)|PowerVR.*(GE8|SGX|G6)/i.test(GPU);
 }
 // бережём память: 0 — хватает; 1 — устройство до 4 ГБ (mem — сколько ГБ, говорит Android-приложение или браузер); 2 — закрывался сам даже «Лёгкий»
@@ -1182,7 +1183,7 @@ function guessLevel(hint) {
   return 'lite';
 }
 let ctx = null, NOREAL = false;
-const freeMat = m => { for (const k in m) if (m[k] && m[k].isTexture) m[k].dispose(); for (const k in m.uniforms || {}) { const t = m.uniforms[k].value; if (t && t.isTexture) t.dispose(); } m.dispose(); }; // картинки материала — прочь из видеопамяти (сами файлы остаются в кэше)
+const freeMat = m => { for (const k in m) if (m[k] && m[k].isTexture) m[k].dispose(); for (const k in m.uniforms || {}) { const t = m.uniforms[k].value; if (t && t.isTexture) t.dispose(); } if (!holdMat(m)) m.dispose(); }; // картинки материала — прочь из видеопамяти (сами файлы остаются в кэше)
 // Точка съёмки «изнутри» — как на одобренных снимках: из угла комнаты на высоте глаз, взгляд по диагонали
 // (видно потолок, стены, мебель и окно). Угол выбирается так, чтобы камера не попала в мебель и окно было в кадре.
 function cornerView(shape, scene, win) {
@@ -1261,10 +1262,24 @@ function walkFree(gap, shape, x, z) {
 }
 export const walk3D = { boxes: walkBoxes, gap: walkGap, move: walkMove, free: walkFree }; // для проверок
 window.open3D = open3D; window.close3D = close3D; window.photo3D = photo3D; window.walkOff3D = () => ctx && ctx.walkOff && ctx.walkOff(); window.level3D = () => ctx && ctx.level; window.died3D = died3D;
+// ---------- один видеоконтекст на все «день/ночь» (Android): собранные шейдеры остаются, видеокарта не собирает их заново.
+// На простых Adreno повторная сборка тех же шейдеров в новом контексте может уронить всё приложение; заодно и переключается быстрее.
+let KEEP = null; // { r — отрисовщик, key — с какими настройками создан, hold — по одному материалу на шейдер, чтобы three не выбросил сборку }
+const REUSE = /Android/.test(typeof navigator !== 'undefined' ? navigator.userAgent : '');
+function dropRenderer(r) { r.dispose(); r.forceContextLoss(); r.domElement.width = r.domElement.height = 1; }
+function holdMat(m) { // true — материал остаётся держать сборку шейдера (картинки отвязаны), false — можно выбрасывать
+  if (!KEEP || !m.isShaderMaterial) return false; const k = [m.vertexShader, m.fragmentShader, JSON.stringify(m.defines || {}), m.side, m.transparent, m.blending].join('\n'); if (KEEP.hold.has(k)) return KEEP.hold.get(k) === m;
+  m.uniforms = Object.fromEntries(Object.entries(m.uniforms).map(([n, u]) => [n, u.value && u.value.isTexture ? { value: null } : { value: u.value }])); KEEP.hold.set(k, m); return true;
+}
+function takeRenderer(key) {
+  const K = KEEP; KEEP = null; if (!K) return null; if (K.key !== key || K.r.getContext().isContextLost()) { dropRenderer(K.r); return null; }
+  K.r.setRenderTarget(null); K.r.state.reset(); K.r.renderLists.dispose(); return K;
+}
+
 export async function open3D(host, room, prices, opts, onPick) {
   // тот же вид комнаты (день/ночь, полотно, модель светильника) — камера остаётся, где была
   const prev = ctx && ctx.cam && ctx.controls ? { id: ctx.roomId, inside: ctx.inside, pos: ctx.cam.position.toArray(), target: ctx.controls.target.toArray(), walk: ctx.walk } : null;
-  const had = !!ctx; close3D();
+  const had = !!ctx; close3D(true);
   const my = { roomId: room.id, inside: !!opts.inside }; ctx = my; my.stop = () => { my.alive = false; };
   // прогулка продолжается после «день/ночь», смены мебели и поворота телефона; WALKREQ — попросили войти
   const same = prev && prev.id === room.id && prev.inside && opts.inside;
@@ -1279,11 +1294,15 @@ export async function open3D(host, room, prices, opts, onPick) {
   const real = !opts.classic && !NOREAL && canBake(), RV = rlv(level, thrift, mem);
   Q.tex = real || L.tex; Q.models = real || L.models; Q.tess = real ? RV.tess : 0; Q.small = real && RV.tex < 1024; Q.hi = real && !Q.small; Q.fold = real && RV.fold || 0; opts.real = real;
   const W = host.clientWidth || 360, Hh = host.clientHeight || 360, dpr = Math.min(real ? RV.dpr : L.dpr, devicePixelRatio || 1, Math.sqrt((real ? RV.px : 3.6e6) / (W * Hh)));
-  const renderer = new THREE.WebGLRenderer({ antialias: !real && !L.msaa, depth: !real, stencil: false, powerPreference: 'high-performance', preserveDrawingBuffer: !!opts.still }); renderer.setPixelRatio(dpr); renderer.setSize(W, Hh);
+  const gkey = [real, !real && !L.msaa, !!opts.still].join(), kept = takeRenderer(gkey), hold = kept ? kept.hold : new Map();
+  const renderer = kept ? kept.r : new THREE.WebGLRenderer({ antialias: !real && !L.msaa, depth: !real, stencil: false, powerPreference: 'high-performance', preserveDrawingBuffer: !!opts.still }); renderer.setPixelRatio(dpr); renderer.setSize(W, Hh);
+  if (real && weakGPU(renderer.getContext())) RV.plain = 1; // простой видеокарте — без редких приёмов в шейдерах (3.65)
   renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = opts.night ? 1.05 : 1.2;
   renderer.shadowMap.enabled = !real; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true;
   // закрыть можно в любой момент, даже пока догружаются текстуры: иначе каждое переключение оставляет живой WebGL
-  my.stop = () => { my.alive = false; my.onStop && my.onStop(); if (my.real && level !== 'lite' && (!opts.level || opts.level === 'auto') && my.real.weak()) learned(ORD[ORD.indexOf(level) - 1]); my.real && my.real.dispose(); my.ui && my.ui.remove(); my.ro && my.ro.disconnect(); my.controls && my.controls.dispose(); my.comp && my.comp.dispose(); my.envRT && my.envRT.dispose(); my.scene && my.scene.traverse(o => { if (o.geometry && o.geometry !== UNIT_BALL && o.geometry !== UNIT_ROD) o.geometry.dispose(); [].concat(o.material || [], o.userData.mat0 || []).forEach(freeMat); }); TCACHE.forEach(t => t.dispose()); renderer.dispose(); renderer.forceContextLoss(); renderer.domElement.width = renderer.domElement.height = 1; live(null); };
+  my.stop = keep => { my.alive = false; const stay = keep && REUSE && real && !renderer.getContext().isContextLost(); if (stay) KEEP = { r: renderer, key: gkey, hold }; my.off.abort(); my.onStop && my.onStop(); if (my.real && level !== 'lite' && (!opts.level || opts.level === 'auto') && my.real.weak()) learned(ORD[ORD.indexOf(level) - 1]); my.real && my.real.dispose(holdMat); my.ui && my.ui.remove(); my.ro && my.ro.disconnect(); my.controls && my.controls.dispose(); my.comp && my.comp.dispose(); my.envRT && my.envRT.dispose(); my.scene && my.scene.traverse(o => { if (o.geometry && o.geometry !== UNIT_BALL && o.geometry !== UNIT_ROD) o.geometry.dispose(); [].concat(o.material || [], o.userData.mat0 || []).forEach(freeMat); }); TCACHE.forEach(t => t.dispose()); if (!stay) dropRenderer(renderer); live(null); };
+  // слушатели живут, пока открыта эта комната: сам холст может достаться следующей
+  my.off = new AbortController(); renderer.domElement.addEventListener = (t, f, o) => EventTarget.prototype.addEventListener.call(renderer.domElement, t, f, { ...(typeof o === 'object' ? o : { capture: !!o }), signal: my.off.signal });
   host.innerHTML = ''; host.appendChild(renderer.domElement);
   // телефон забрал видеопамять (свернули приложение, позвонили), а потом вернул: комната строится заново на том же месте
   my.now = {}; renderer.domElement.addEventListener('webglcontextrestored', () => { if (ctx === my) open3D(host, Object.assign(room, my.now), prices, opts, onPick).catch(e => console.warn('3d', e)); });
@@ -1640,7 +1659,7 @@ export async function open3D(host, room, prices, opts, onPick) {
 }
 export const dbg3D = () => ctx; // для проверок
 window.dbg3D = dbg3D;
-export function close3D() { if (ctx) { ctx.stop && ctx.stop(); ctx.alive = false; ctx = null; } }
+export function close3D(keep) { if (ctx) { ctx.stop && ctx.stop(keep === true); ctx.alive = false; ctx = null; } if (keep !== true && KEEP) { dropRenderer(KEEP.r); KEEP = null; } }
 
 // ================== «Фото-рендер»: трассировка лучей одного кадра ==================
 let PT = null;
