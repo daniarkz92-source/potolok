@@ -11,6 +11,7 @@ import { UnrealBloomPass } from './vendor/jsm/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from './vendor/jsm/postprocessing/OutputPass.js';
 import { OrbitControls } from './vendor/OrbitControls.js';
 import { L3, L3_CODES, L3_ROOMS } from './view3d-lang.js'; // тексты 3D на языках СНГ
+import { Real3D, RLV, canBake } from './real3d.js'; // свет считается один раз (карты света) — легко для телефона и как в жизни
 function boxAlong(a, b, w, h, y, mat) {
   const len = Math.hypot(b.x - a.x, b.y - a.y); const m = new THREE.Mesh(new THREE.BoxGeometry(len, h, w), mat);
   m.position.set((a.x + b.x) / 2, y, (a.y + b.y) / 2); m.rotation.y = -Math.atan2(b.y - a.y, b.x - a.x); return m;
@@ -135,18 +136,57 @@ function haloTex() { const t = canvasTex(128, 128, (g, w) => { const gr = g.crea
 function glowTex() { const t = canvasTex(64, 256, (g, w, h) => { const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(.15, 'rgba(255,255,255,.55)'); gr.addColorStop(.45, 'rgba(255,255,255,.15)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h); }); t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; return t; } // без повтора: иначе у нижнего края свечения светлая черта
 
 // ---------- простые детали ----------
-function rbox(w, h, d, r, mat) { // коробка со скруглёнными рёбрами
+// сетка по одной оси: скругление r (4 дуги) и ровный шаг не больше q
+function gridAx(l, r, q, arc) { const o = []; if (r > 0) for (let i = 0; i <= arc; i++) o.push([-l / 2 + r, -Math.cos(i / arc * Math.PI / 2) , i]); const a = -l / 2 + r, b = l / 2 - r, n = Math.max(1, Math.ceil((b - a) / q)); for (let i = r > 0 ? 1 : 0; i <= (r > 0 ? n - 1 : n); i++) o.push([a + (b - a) * i / n, 0]); if (r > 0) for (let i = arc; i >= 0; i--) o.push([l / 2 - r, Math.cos(i / arc * Math.PI / 2), i]); return o; }
+// коробка ровной сеткой (для света в вершинах): r — радиус скругления, puff — насколько выпуклые грани (подушки)
+function gridBox(w, h, d, r, q, puff = 0) {
+  const P = [], N = [], I = [], arc = r > 0.025 ? 4 : 3, L = [w, h, d], G = L.map(l => gridAx(l, r, q, arc));
+  for (let ax = 0; ax < 3; ax++) for (const s of [-1, 1]) {
+    const u = (ax + 1) % 3, v = (ax + 2) % 3, A = G[u], B = G[v], n0 = P.length / 3;
+    for (const b of B) for (const a of A) {
+      // угол куба → сфера радиуса r: берём направление от внутренней коробки
+      const c = [0, 0, 0], dir = [0, 0, 0]; c[u] = a[0]; c[v] = b[0]; c[ax] = s * (L[ax] / 2 - r);
+      if (r > 0) { const ta = Math.asin(clamp(a[1], -1, 1)) / 2, tb = Math.asin(clamp(b[1], -1, 1)) / 2; dir[u] = Math.tan(ta); dir[v] = Math.tan(tb); dir[ax] = s; } else dir[ax] = s;
+      const l = Math.hypot(...dir); for (let k = 0; k < 3; k++) { dir[k] /= l; c[k] += dir[k] * r; }
+      if (puff) { const f = (x, e, l) => Math.abs(e) > 0.999 ? 0 : 1 - (2 * x / l) ** 2, k = Math.max(0, f(c[u], a[1], L[u])) * Math.max(0, f(c[v], b[1], L[v])); c[ax] += s * puff * Math.sqrt(k); }
+      P.push(...c); N.push(...dir);
+    }
+    const W = A.length; for (let j = 0; j + 1 < B.length; j++) for (let i = 0; i + 1 < W; i++) { const p = n0 + j * W + i; if (s > 0) I.push(p, p + 1, p + W, p + 1, p + W + 1, p + W); else I.push(p, p + W, p + 1, p + 1, p + W, p + W + 1); }
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setIndex(I);
+  if (puff) { // общие нормали на стыке граней — подушка без «рёбер»
+    g.computeVertexNormals(); const p = g.attributes.position, n = g.attributes.normal, m = new Map(), key = i => Math.round(p.getX(i) * 4000) + '|' + Math.round(p.getY(i) * 4000) + '|' + Math.round(p.getZ(i) * 4000);
+    for (let i = 0; i < p.count; i++) { const k = key(i), v = m.get(k) || [0, 0, 0]; v[0] += n.getX(i); v[1] += n.getY(i); v[2] += n.getZ(i); m.set(k, v); } for (let i = 0; i < p.count; i++) { const v = m.get(key(i)), l = Math.hypot(...v) || 1; n.setXYZ(i, v[0] / l, v[1] / l, v[2] / l); }
+  }
+  return g;
+}
+// подушка: пухлая середина, тонкий шов, стороны чуть вогнуты, уголки торчат (лежит в плоскости xy)
+function pillow(w, h, t, mat, seed = 0) {
+  if (!Q.tess) return rbox(w, h, t * 0.8, 0.06, mat);
+  const n = Math.max(8, Math.min(14, Math.round(Math.max(w, h) / Q.tess * 1.6))), P = [], U = [], I = [], id = (s, i, j) => s * (n + 1) * (n + 1) + j * (n + 1) + i;
+  for (const s of [1, -1]) for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) { const e = x => Math.sign(x) * Math.pow(Math.abs(x), 0.8), u = e(i / n * 2 - 1), v = e(j / n * 2 - 1), k = Math.pow(Math.max(0, (1 - Math.pow(Math.abs(u), 2.4)) * (1 - Math.pow(Math.abs(v), 2.4))), 0.5), wr = 1 + 0.05 * Math.sin(u * 5 + v * 3 + seed) * (1 - k); P.push(w / 2 * u * (1 - 0.08 * (1 - v * v) * u * u), h / 2 * v * (1 - 0.08 * (1 - u * u) * v * v), s * (t / 2 * k * wr + 0.003)); U.push(w / 2 * u, h / 2 * v); }
+  for (const s of [0, 1]) for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const a = id(s, i, j), b = id(s, i + 1, j), c = id(s, i, j + 1), d = id(s, i + 1, j + 1); if (s) I.push(a, c, b, b, c, d); else I.push(a, b, c, b, d, c); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setIndex(I); g.computeVertexNormals(); const m = new THREE.Mesh(g, mat); m.castShadow = m.receiveShadow = true; return m;
+}
+// штора: складки разной ширины и глубины, к полу чуть шире
+function drape(w, h, amp, freq, seed = 0) {
+  const nx = Math.max(10, Math.round(w * freq * 1.27)), ny = Math.max(6, Math.round(h / (Q.tess * 1.25))), g = new THREE.PlaneGeometry(w, h, nx, ny), p = g.attributes.position, uv = g.attributes.uv;
+  for (let k = 0; k < p.count; k++) { const x = p.getX(k), y = p.getY(k), t = 0.5 - y / h, q = x * freq + 0.9 * Math.sin(x * 2.3 + seed) + 0.35 * Math.sin(y * 1.3 + x * 4.1 + seed * 2), a = amp * (0.72 + 0.28 * Math.sin(x * 3.7 + seed * 1.7)) * (0.8 + 0.45 * t); uv.setXY(k, x * 1.35, y); p.setZ(k, (Math.sin(q) + 0.22 * Math.sin(q * 2 + 1 + t)) * a); p.setX(k, x + Math.cos(q) * a * 0.35); }
+  g.computeVertexNormals(); return g;
+}
+function rbox(w, h, d, r, mat, puff = 0) { // коробка со скруглёнными рёбрами
+  if (Q.tess) { r = Math.min(r, w / 2 - 1e-3, h / 2 - 1e-3, d / 2 - 1e-3); const m = new THREE.Mesh(uvMeters(gridBox(w, h, d, r, Q.tess, puff)), mat); m.castShadow = m.receiveShadow = true; return m; }
   r = Math.min(r, w / 2 - 1e-3, h / 2 - 1e-3, d / 2 - 1e-3);
   const s = new THREE.Shape(), x = -w / 2 + r, y = -h / 2 + r, ww = w - 2 * r, hh = h - 2 * r;
   s.moveTo(x, y - r); s.lineTo(x + ww, y - r); s.quadraticCurveTo(x + ww + r, y - r, x + ww + r, y); s.lineTo(x + ww + r, y + hh); s.quadraticCurveTo(x + ww + r, y + hh + r, x + ww, y + hh + r); s.lineTo(x, y + hh + r); s.quadraticCurveTo(x - r, y + hh + r, x - r, y + hh); s.lineTo(x - r, y); s.quadraticCurveTo(x - r, y - r, x, y - r);
   const g = new THREE.ExtrudeGeometry(s, { depth: d - 2 * r, bevelEnabled: true, bevelThickness: r, bevelSize: r * 0.98, bevelSegments: 4, curveSegments: 6 }); g.translate(0, 0, -(d - 2 * r) / 2); g.computeVertexNormals(); uvMeters(g);
   const m = new THREE.Mesh(g, mat); m.castShadow = m.receiveShadow = true; return m;
 }
-function box(w, h, d, mat) { const m = new THREE.Mesh(uvMeters(new THREE.BoxGeometry(w, h, d)), mat); m.castShadow = m.receiveShadow = true; return m; }
+function box(w, h, d, mat) { const t = Q.tess, k = l => t ? Math.max(1, Math.ceil(l / t)) : 1, m = new THREE.Mesh(uvMeters(new THREE.BoxGeometry(w, h, d, k(w), k(h), k(d))), mat); m.castShadow = m.receiveShadow = true; return m; }
 function cyl(rt, rb, h, mat, seg = 32) { const m = new THREE.Mesh(uvMeters(new THREE.CylinderGeometry(rt, rb, h, seg)), mat); m.castShadow = m.receiveShadow = true; return m; }
 const at = (o, x, y, z) => { o.position.set(x, y, z); return o; };
 // ---------- настоящие материалы (фото-текстуры Poly Haven, CC0) ----------
-export const Q = { tex: true, models: true }; // уровень качества: «Лёгкий» — без фото-текстур и готовых моделей
+export const Q = { tex: true, models: true, tess: 0, small: false }; // уровень качества: «Лёгкий» — без фото-текстур и готовых моделей
 const LITEC = { herringbone_parquet: 0xa87a4e, laminate_floor_02: 0x9c7a58, marble_01: 0xcdbb96, oak_veneer_01: 0xb8874f, white_oak_veneer: 0xa08a72, long_white_tiles: 0xece7de };
 const PEND = []; const TL = new THREE.TextureLoader(), TCACHE = new Map();
 function uvMeters(g) { // развёртка «в метрах» по направлению нормали — текстура одного масштаба на всех гранях
@@ -154,10 +194,12 @@ function uvMeters(g) { // развёртка «в метрах» по напра
   for (let i = 0; i < p.count; i++) { const ax = Math.abs(n.getX(i)), ay = Math.abs(n.getY(i)), az = Math.abs(n.getZ(i)); let u, v; if (ay >= ax && ay >= az) { u = p.getX(i); v = p.getZ(i); } else if (ax >= az) { u = p.getZ(i); v = p.getY(i); } else { u = p.getX(i); v = p.getY(i); } uv[i * 2] = u; uv[i * 2 + 1] = v; }
   g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); return g;
 }
+// «Лёгкий»: фактуры вдвое мельче — вчетверо меньше памяти видеокарты, на экране телефона разницы не видно
+function shrink(t, n) { const im = t && t.image; if (!im || !(im.width > n) || t.userData.small) return; try { const c = document.createElement('canvas'); c.width = n; c.height = Math.max(1, Math.round(im.height * n / im.width)); const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(im, 0, 0, c.width, c.height); t.image = c; t.userData.small = true; t.needsUpdate = true; if (im.close) im.close(); } catch (e) { } }
 function tex(file, size, srgb) {
-  const k = file + '|' + size; if (TCACHE.has(k)) return TCACHE.get(k);
+  const k = file + '|' + size + (Q.small ? '|s' : ''), sm = Q.small && !/^(herringbone|laminate|marble).*_diff|plaster/.test(file) ? 512 : 0; if (TCACHE.has(k)) return TCACHE.get(k);
   let res; PEND.push(new Promise(r => res = r));
-  const t = TL.load('tex3d/' + file, () => res(), undefined, () => res()); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(1 / size, 1 / size); t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+  const t = TL.load('tex3d/' + file, x => { if (sm) shrink(x, sm); res(); }, undefined, () => res()); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(1 / size, 1 / size); t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace;
   TCACHE.set(k, t); return t;
 }
 function pbr(name, size, o = {}) { // size — сколько метров на один повтор текстуры
@@ -343,13 +385,13 @@ function selFrame(L) { // жёлтая рамка на полу вокруг в�
 function phModel(id, o = {}) { // готовая модель Poly Haven: перед — +z, задняя грань у z=0 (или по центру)
   if (!Q.models) return o.lite ? o.lite() : new THREE.Group();
   const g = new THREE.Group();
-  if (!MCACHE.has(id)) MCACHE.set(id, GL.loadAsync(`models3d/ph/${id}/${id}_1k.gltf`).then(gl => gl.scene));
+  if (!MCACHE.has(id)) MCACHE.set(id, GL.loadAsync(`models3d/ph/${id}/${id}_l.gltf`).then(gl => gl.scene));
   PEND.push(MCACHE.get(id).then(src => {
     const m = src.clone(true); if (o.rotY) m.rotation.y = o.rotY; m.updateMatrixWorld(true);
     const b = new THREE.Box3().setFromObject(m), sz = b.getSize(new THREE.Vector3()), c = b.getCenter(new THREE.Vector3());
     const k = o.x ? o.x / sz.x : o.y ? o.y / sz.y : o.z ? o.z / sz.z : (o.k || 1);
     const w = new THREE.Group(); w.add(m); m.position.set(-c.x, -b.min.y, o.center ? -c.z : -b.min.z); w.scale.setScalar(k);
-    m.traverse(x => { if (x.isMesh) { x.castShadow = x.receiveShadow = true; if (x.material) { x.material.envMapIntensity = 1; if (x.material.map) x.material.map.anisotropy = 8; } } });
+    m.traverse(x => { if (x.isMesh) { x.castShadow = x.receiveShadow = true; if (x.material) { x.material.envMapIntensity = 1; if (x.material.map) x.material.map.anisotropy = 8; if (Q.small) ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap'].forEach(k => shrink(x.material[k], 512)); } } });
     g.add(w);
   }).catch(e => console.warn('model', id, e)));
   return g;
@@ -371,9 +413,9 @@ function sofa(len = 2.3, col = 0x7f8c96) {
   g.add(at(rbox(len, 0.22, d, 0.05, f), 0, 0.2, d / 2));
   g.add(at(rbox(0.2, 0.62, d, 0.07, f), -len / 2 + 0.1, 0.31, d / 2)); g.add(at(rbox(0.2, 0.62, d, 0.07, f), len / 2 - 0.1, 0.31, d / 2));
   g.add(at(rbox(len - 0.4, 0.5, 0.22, 0.08, f), 0, 0.55, 0.14));
-  const n = 3, cw = (len - 0.4) / n; for (let i = 0; i < n; i++) { g.add(at(rbox(cw - 0.02, 0.16, d - 0.25, 0.06, f2), -len / 2 + 0.2 + cw * (i + .5), 0.38, 0.25 + (d - 0.25) / 2)); const b = rbox(cw - 0.06, 0.42, 0.16, 0.07, f2); b.rotation.x = -0.22; g.add(at(b, -len / 2 + 0.2 + cw * (i + .5), 0.66, 0.33)); }
-  const p1 = rbox(0.42, 0.42, 0.13, 0.06, T.velvet(0xc99a5b)); p1.rotation.set(-0.2, 0, 0.25); g.add(at(p1, -len / 2 + 0.45, 0.66, 0.5));
-  const p2 = rbox(0.4, 0.4, 0.13, 0.06, T.linen(0xe7e1d6)); p2.rotation.set(-0.2, 0, -0.2); g.add(at(p2, len / 2 - 0.45, 0.66, 0.5));
+  const n = 3, cw = (len - 0.4) / n; for (let i = 0; i < n; i++) { g.add(at(rbox(cw - 0.012, 0.16, d - 0.25, 0.05, f2, 0.022), -len / 2 + 0.2 + cw * (i + .5), 0.38, 0.25 + (d - 0.25) / 2)); const b = rbox(cw - 0.03, 0.44, 0.15, 0.07, f2, 0.03); b.rotation.x = -0.22; g.add(at(b, -len / 2 + 0.2 + cw * (i + .5), 0.66, 0.33)); }
+  const p1 = pillow(0.48, 0.48, 0.17, T.velvet(0xc99a5b)); p1.rotation.set(-0.2, 0, 0.25); g.add(at(p1, -len / 2 + 0.45, 0.66, 0.5));
+  const p2 = pillow(0.45, 0.45, 0.16, T.linen(0xe7e1d6), 2); p2.rotation.set(-0.2, 0, -0.2); g.add(at(p2, len / 2 - 0.45, 0.66, 0.5));
   [-1, 1].forEach(s => [0.12, d - 0.12].forEach(z => g.add(at(cyl(0.02, 0.015, 0.09, M.metal(0x222222)), s * (len / 2 - 0.12), 0.045, z))));
   return g;
 }
@@ -399,10 +441,10 @@ function bed(w = 1.8, col = 0x6b6560) {
   const g = new THREE.Group(), fr = T.velvet(col), l = w < 1.2 ? 1.9 : 2.1;
   g.add(at(rbox(w + 0.1, 1.15, 0.12, 0.05, fr), 0, 0.575, 0.06));
   g.add(at(rbox(w, 0.3, l, 0.03, fr), 0, 0.2, 0.12 + l / 2));
-  g.add(at(rbox(w - 0.06, 0.22, l - 0.06, 0.06, T.linen(0xf3f1ec)), 0, 0.45, 0.12 + l / 2));
-  const duv = rbox(w + 0.04, 0.12, l * 0.62, 0.05, T.linen(0xe2d8c8)); g.add(at(duv, 0, 0.58, 0.12 + l - l * 0.31));
-  g.add(at(rbox(w + 0.06, 0.13, 0.5, 0.05, T.wool(0x55687a)), 0, 0.6, 0.12 + l - 0.35));
-  (w < 1.2 ? [0] : [-w * 0.233, w * 0.233]).forEach(x => { const p = rbox(Math.min(0.7, w * 0.39), 0.16, 0.42, 0.07, T.linen(0xffffff)); p.rotation.x = -0.35; g.add(at(p, x, 0.66, 0.4)); });
+  g.add(at(rbox(w - 0.06, 0.22, l - 0.06, 0.06, T.linen(0xf3f1ec), Q.tess ? 0.015 : 0), 0, 0.45, 0.12 + l / 2));
+  const lo = Q.tess ? 0.1 : 0, duv = rbox(w + 0.04 + lo * 0.2, 0.12 + lo, l * 0.62, 0.05, T.linen(0xe2d8c8), Q.tess ? 0.025 : 0); g.add(at(duv, 0, 0.58 - lo / 2, 0.12 + l - l * 0.31)); // одеяло свисает с матраса
+  g.add(at(rbox(w + 0.06 + lo * 0.4, 0.13 + lo, 0.5, 0.05, T.wool(0x55687a), Q.tess ? 0.03 : 0), 0, 0.6 - lo / 2, 0.12 + l - 0.35));
+  (w < 1.2 ? [0] : [-w * 0.233, w * 0.233]).forEach(x => { if (Q.tess) { const p = pillow(Math.min(0.72, w * 0.42), 0.5, 0.2, T.linen(0xffffff), x * 9); p.rotation.set(-0.95, 0, x * 0.08); g.add(at(p, x, 0.72, 0.38)); return; } const p = rbox(Math.min(0.7, w * 0.39), 0.16, 0.42, 0.07, T.linen(0xffffff)); p.rotation.x = -0.35; g.add(at(p, x, 0.66, 0.4)); });
   return g;
 }
 function nightstand(lampOn) {
@@ -477,7 +519,7 @@ function windowUnit(wd, ht, night, noOut) {
   const g = new THREE.Group(), white = M.paint(0xf7f7f5, 0.3), depth = 0.32;
   // откосы
   const rev = M.paint(0xf1eee9, 0.8);
-  g.add(at(box(0.02, ht, depth, rev), -wd / 2 - 0.01, ht / 2, -depth / 2)); g.add(at(box(0.02, ht, depth, rev), wd / 2 + 0.01, ht / 2, -depth / 2)); g.add(at(box(wd + 0.04, 0.02, depth, rev), 0, ht + 0.01, -depth / 2));
+  g.add(at(box(0.02, ht, depth, rev), -wd / 2 - 0.01, ht / 2, -depth / 2 - (Q.tess ? 0.003 : 0))); g.add(at(box(0.02, ht, depth, rev), wd / 2 + 0.01, ht / 2, -depth / 2 - (Q.tess ? 0.003 : 0))); g.add(at(box(wd + 0.04, 0.02, depth, rev), 0, ht + 0.01, -depth / 2 - (Q.tess ? 0.003 : 0)));
   // рама
   const fz = -0.12, t = 0.07;
   g.add(at(box(wd, t, t, white), 0, t / 2, fz)); g.add(at(box(wd, t, t, white), 0, ht - t / 2, fz)); g.add(at(box(t, ht, t, white), -wd / 2 + t / 2, ht / 2, fz)); g.add(at(box(t, ht, t, white), wd / 2 - t / 2, ht / 2, fz)); g.add(at(box(t * 0.9, ht, t, white), 0, ht / 2, fz));
@@ -487,7 +529,9 @@ function windowUnit(wd, ht, night, noOut) {
   g.add(at(box(wd + 0.16, 0.03, depth + 0.06, M.paint(0xf9f9f7, 0.2)), 0, -0.015, -depth / 2 + 0.06));
   // вид на улицу
   if (noOut) return g;
-  const ot = TL.load('img3d/' + (night ? 'okno-noch.jpg' : 'okno-den.jpg')); ot.colorSpace = THREE.SRGBColorSpace; const out = new THREE.Mesh(new THREE.PlaneGeometry(14, 14 * 0.33), new THREE.MeshBasicMaterial({ map: ot, color: night ? new THREE.Color(0.9, 0.9, 0.9) : new THREE.Color(1.6, 1.6, 1.6) })); out.position.set(0, ht / 2 + 0.6, -5); out.userData.noAO = true; out.userData.outside = true; g.add(out);
+  const ot = TL.load('img3d/' + (night ? 'okno-noch.jpg' : 'okno-den.jpg')); ot.colorSpace = THREE.SRGBColorSpace; const og = new THREE.PlaneGeometry(14, 14 * 0.33); if (Q.tess) { const p = og.attributes.position, u = og.attributes.uv; for (let i = 0; i < 4; i++) { const sx = Math.sign(p.getX(i)) * 6, sy = p.getY(i) > 0 ? 3 : 0; p.setXY(i, p.getX(i) + sx, p.getY(i) + sy); u.setXY(i, u.getX(i) + sx / 14, u.getY(i) + sy / (14 * 0.33)); } } // край снимка тянется дальше — из окна не видно пустоты
+  const out = new THREE.Mesh(og, new THREE.MeshBasicMaterial({ map: ot, color: night ? new THREE.Color(...(Q.tess ? [0.21, 0.21, 0.135] : [0.9, 0.9, 0.9])) : new THREE.Color(1.6, 1.6, 1.6) })); out.position.set(0, ht / 2 + 0.6, -5); out.userData.noAO = true; out.userData.outside = true; g.add(out);
+  if (Q.tess) { const lo = new THREE.Mesh(new THREE.PlaneGeometry(26, 6), new THREE.MeshBasicMaterial({ color: night ? new THREE.Color(0.012, 0.016, 0.03) : new THREE.Color(0.16, 0.2, 0.13) })); lo.position.set(0, ht / 2 + 0.6 - 2.3 - 2.99, -5.01); lo.userData.outside = lo.userData.noAO = true; g.add(lo); }
   return g;
 }
 // балконная дверь: рама, стекло сверху, глухая филёнка снизу
@@ -504,15 +548,15 @@ function glazedDoor(wd, ht, hinge) {
 function balconyUnit(wd, ht, night, flip, dw = 0.7) {
   const g = new THREE.Group(), rev = M.paint(0xf1eee9, 0.8), depth = 0.32, s = flip ? 1 : -1, dx = s * (wd / 2 - dw / 2), wv = Math.min(0.85, ht - 0.5);
   const d = glazedDoor(dw, ht, -s); d.position.x = dx; g.add(d);
-  g.add(at(box(0.02, ht, depth, rev), dx + s * (dw / 2 + 0.01), ht / 2, -depth / 2)); g.add(at(box(0.02, wv, depth, rev), dx - s * (dw / 2 + 0.01), wv / 2, -depth / 2));
-  g.add(at(box(dw + 0.02, 0.02, depth, rev), dx, ht + 0.01, -depth / 2)); g.add(at(box(dw, 0.02, depth, M.paint(0xd9d4cc, 0.7)), dx, 0.01, -depth / 2));
+  g.add(at(box(0.02, ht, depth, rev), dx + s * (dw / 2 + 0.01), ht / 2, -depth / 2 - (Q.tess ? 0.003 : 0))); g.add(at(box(0.02, wv, depth, rev), dx - s * (dw / 2 + 0.01), wv / 2, -depth / 2 - (Q.tess ? 0.003 : 0)));
+  g.add(at(box(dw + 0.02, 0.02, depth, rev), dx, ht + 0.01, -depth / 2 - (Q.tess ? 0.003 : 0))); g.add(at(box(dw, 0.02, depth, M.paint(0xd9d4cc, 0.7)), dx, 0.01, -depth / 2 - (Q.tess ? 0.003 : 0)));
   const w = windowUnit(wd - dw, ht - wv, night); w.position.set(-s * dw / 2, wv, 0); g.add(w);
   return g;
 }
 // арка / проём: откосы и соседнее помещение за ним (чтобы не было видно «улицы»)
 function archUnit(wd, ht, wallMat) {
   const g = new THREE.Group(), rev = M.paint(0xf1eee9, 0.8), depth = 0.3, L = 1.6, z0 = -depth, ww = wd + 1.2;
-  g.add(at(box(0.02, ht, depth, rev), -wd / 2 - 0.01, ht / 2, -depth / 2)); g.add(at(box(0.02, ht, depth, rev), wd / 2 + 0.01, ht / 2, -depth / 2)); g.add(at(box(wd + 0.04, 0.02, depth, rev), 0, ht + 0.01, -depth / 2));
+  g.add(at(box(0.02, ht, depth, rev), -wd / 2 - 0.01, ht / 2, -depth / 2 - (Q.tess ? 0.003 : 0))); g.add(at(box(0.02, ht, depth, rev), wd / 2 + 0.01, ht / 2, -depth / 2 - (Q.tess ? 0.003 : 0))); g.add(at(box(wd + 0.04, 0.02, depth, rev), 0, ht + 0.01, -depth / 2 - (Q.tess ? 0.003 : 0)));
   const pl = (w, h, mat, x, y, z, rx, ry) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat); m.position.set(x, y, z); m.rotation.set(rx, ry, 0); m.receiveShadow = true; g.add(m); return m; };
   pl(ww, L, Q.tex ? pbr('oak_veneer_01', 1.2, { rough: 0.7 }) : M.paint(0x9a7b5c, 0.6), 0, 0.002, z0 - L / 2, -Math.PI / 2, 0);
   pl(ww, H, wallMat, 0, H / 2, z0 - L, 0, 0); pl(L, H, wallMat, -ww / 2, H / 2, z0 - L / 2, 0, Math.PI / 2); pl(L, H, wallMat, ww / 2, H / 2, z0 - L / 2, 0, -Math.PI / 2);
@@ -594,6 +638,9 @@ function buildPro(room, prices, opts) {
   const keys = [], picks = [], my3 = { relight: null, swApply: null };
   const SWG = swGroups(room, prices), SW = swParse(room, SWG), SWE = new Map();
   const swE = (t, k) => { const id = t + '|' + k; if (!SWE.has(id)) SWE.set(id, { t, k, lights: [], objs: [], vis: [], flux: 0, on: true }); return SWE.get(id); };
+  // «настоящий свет»: карты плоскостей и описание светильников для real3d.js (THREE-светильники тогда не создаются)
+  const RL = opts.real ? { charts: [], base: [], entries: SWE } : null, linc = c => { const q = new THREE.Color(c); return [q.r, q.g, q.b]; };
+  const rl = (e, o) => { const l = { c: [1, 1, 1], ...o }; (e ? (e.real = e.real || []) : RL.base).push(l); return l; };
   let s = 0; for (let i = 0; i < n; i++) { const a = shape[i], b = shape[(i + 1) % n]; s += a.x * b.y - b.x * a.y; }
   const walls = [];
   for (let i = 0; i < n; i++) {
@@ -629,7 +676,7 @@ function buildPro(room, prices, opts) {
   const sides = W.filter(w => w !== winWall && w !== opp);
   // ---- материалы
   const wallHex = isHex(room.wallColor) ? room.wallColor : { hall: '#efe6d8', bed: '#dfe4dc', kit: '#f3eee6', none: '#efe8dc' }[kind];
-  const wallMat = Q.tex ? pbr('painted_plaster_wall', 2.2, { gray: true, color: new THREE.Color(wallHex), ns: 0.25 }) : new THREE.MeshStandardMaterial({ map: plaster(wallHex), roughness: 0.92 }); wallMat.shadowSide = THREE.DoubleSide;
+  const wallMat = Q.tex ? pbr('painted_plaster_wall', 2.2, { gray: true, color: new THREE.Color(wallHex), ns: 0.25 }) : new THREE.MeshStandardMaterial({ map: plaster(wallHex), roughness: 0.92 }); wallMat.shadowSide = THREE.DoubleSide; wallMat.userData.wall = true;
   // ---- пол
   
   const fg = new THREE.ShapeGeometry(new THREE.Shape(shape.map(p => new THREE.Vector2(p.x, p.y)))); fg.rotateX(Math.PI / 2);
@@ -639,13 +686,23 @@ function buildPro(room, prices, opts) {
   const col = new THREE.Color(opts.color || cv.color || '#f4f4f1');
   const cg = new THREE.ShapeGeometry(new THREE.Shape(shape.map(p => new THREE.Vector2(p.x, p.y)))); cg.rotateX(Math.PI / 2); cg.translate(0, H, 0);
   let reflector = null;
-  if (cv.look === 'GLOSS') {
+  if (RL) { const c = new THREE.Mesh(cg, new THREE.MeshStandardMaterial({ color: col })); scene.add(c); RL.ceil = { mesh: c, look: cv.look }; }
+  else if (cv.look === 'GLOSS') {
     reflector = new Reflector(new THREE.ShapeGeometry(new THREE.Shape(shape.map(p => new THREE.Vector2(p.x, p.y)))), { textureWidth: opts.rw || 1024, textureHeight: opts.rh || 1024, color: col.clone().multiplyScalar(night ? 0.42 : 0.3).getHex(), multisample: 4 });
     reflector.rotation.x = Math.PI / 2; reflector.position.y = H; reflector.userData.ptHide = true; scene.add(reflector);
     const tint = new THREE.Mesh(cg, new THREE.MeshStandardMaterial({ color: col, roughness: 0.9, transparent: true, opacity: night ? 0.3 : 0.5, depthWrite: false, side: THREE.FrontSide })); tint.position.y = -0.002; tint.receiveShadow = true; tint.userData.ptHide = true; scene.add(tint);
     const pc = new THREE.Mesh(cg, new THREE.MeshPhysicalMaterial({ color: col, roughness: 0.03, metalness: 0.25, clearcoat: 1, clearcoatRoughness: 0.02 })); pc.visible = false; pc.userData.ptOnly = true; scene.add(pc);
   } else { const c = new THREE.Mesh(cg, new THREE.MeshStandardMaterial({ color: col, roughness: cv.look === 'SATIN' ? 0.28 : 0.95, metalness: 0, side: THREE.FrontSide, shadowSide: THREE.DoubleSide })); c.receiveShadow = true; scene.add(c); }
-  { const blk = new THREE.Mesh(cg, new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide })); blk.castShadow = true; blk.userData.ptHide = true; blk.position.y = 0.01; scene.add(blk); } // потолок не пропускает солнце
+  if (!RL) { const blk = new THREE.Mesh(cg, new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide })); blk.castShadow = true; blk.userData.ptHide = true; blk.position.y = 0.01; scene.add(blk); } // потолок не пропускает солнце
+  // ---- день: солнце и небо через настоящие окна (без окон — мягкий ровный свет сверху)
+  function dayLights() {
+    const sky = 3.4, wins = [];
+    W.forEach(w => w.holes.forEach(h => { const q = holePts(h), us = q.map(p => p[0]), vs = q.map(p => p[1]), u0 = Math.min(...us), u1 = Math.max(...us), v0 = Math.max(Math.min(...vs), h.pts ? 0.75 : 0), v1 = Math.max(...vs); if (!h.dark) wins.push({ w, u0, u1, v0, v1 }); }));
+    wins.forEach(({ w, u0, u1, v0, v1 }) => { const f = wallFrame(w), c = f.pt((u0 + u1) / 2, 0.02), e = f.pt((u0 + u1) / 2 + 1, 0.02), hu = (u1 - u0) / 2 * 0.94, hv = (v1 - v0) / 2 * 0.94; rl(null, { type: 4, p: [c.x, (v0 + v1) / 2, c.y], q: [(e.x - c.x) * hu, 0, (e.y - c.y) * hu], w: [0, hv, 0], d: [w.nx, 0, w.nz], I: night ? 0.035 : sky, c: linc(night ? 0x9fb4ff : 0xe3edff) }); });
+    if (night) return; // ночью из окна — только слабый свет города
+    if (wins.length) { const w = wins[0].w, d = new THREE.Vector3(-w.nx * 5 + w.nz * 1.6, 3.4, -w.nz * 5 - w.nx * 1.6).normalize(); rl(null, { type: 3, p: [w.mid.x, 1, w.mid.y], d: [d.x, d.y, d.z], I: 26, r: 0.02, c: linc(0xfff0d8) }); }
+    else { const c = Lights.center(shape), [bw, bd] = Geo.bounds(shape); rl(null, { type: 4, p: [c.x, H - 0.05, c.y], q: [bw * 0.42, 0, 0], w: [0, 0, bd * 0.42], d: [0, -1, 0], I: 1.5, c: linc(0xfff6ea), sh: true }); }
+  }
   // ---- мебель
   const fr = w => wallFrame(w), add = o => { scene.add(o); return o; };
   const winH = 1.5, winV = 0.85;
@@ -660,7 +717,7 @@ function buildPro(room, prices, opts) {
       const dw = Math.min(0.7, ow * 0.5), wv = Math.min(0.85, oh - 0.5), fl = !!o.flip;
       w.holes.push({ pts: fl ? [[u1 - dw, 0], [u1 - dw, wv], [u0, wv], [u0, oh], [u1, oh], [u1, 0]] : [[u0, 0], [u0, oh], [u1, oh], [u1, wv], [u0 + dw, wv], [u0 + dw, 0]] });
       add(f.place(balconyUnit(ow, oh, night, fl, dw), u)); keep.push({ f, u0: fl ? u1 - dw - 0.1 : u0 - 0.1, u1: fl ? u1 + 0.1 : u0 + dw + 0.1, d: 0.9 });
-    } else if (o.kind === 'arch') { w.holes.push({ pts: [[u0, 0], [u0, oh], [u1, oh], [u1, 0]] }); add(f.place(archUnit(ow, oh, wallMat), u)); keep.push({ f, u0: u0 - 0.05, u1: u1 + 0.05, d: 0.8 }); }
+    } else if (o.kind === 'arch') { w.holes.push({ pts: [[u0, 0], [u0, oh], [u1, oh], [u1, 0]], dark: true }); add(f.place(archUnit(ow, oh, wallMat), u)); keep.push({ f, u0: u0 - 0.05, u1: u1 + 0.05, d: 0.8 }); }
     else { const d = door(); d.scale.set((o.flip ? -1 : 1) * ow / 0.94, oh / 2.1, 1); add(f.place(d, u, 0)); keep.push({ f, u0: u0 - 0.05, u1: u1 + 0.05, d: Math.min(1.0, ow + 0.1) }); }
   });
   else autoWins.forEach(({ w, q, width }) => {
@@ -719,43 +776,47 @@ function buildPro(room, prices, opts) {
     put(fw, plant(0.9), winWall.len - 0.4, 0.15, 0.5, 0.5);
   } else if (opp) doorOn(opp, opp.len - 0.75);
   // ---- стены, плинтус
-  W.forEach(w => { const f = fr(w), sh = new THREE.Shape([new THREE.Vector2(-0.3, -0.3), new THREE.Vector2(w.len + 0.3, -0.3), new THREE.Vector2(w.len + 0.3, H + 0.3), new THREE.Vector2(-0.3, H + 0.3)]); w.holes.forEach(h => sh.holes.push(new THREE.Path(holePts(h).map(([x, y]) => new THREE.Vector2(x, y))))); const shell = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: 0.25, bevelEnabled: false }), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false })); shell.castShadow = true; shell.userData.ptHide = true; shell.position.y = 0; add(f.place(shell, 0, -0.27)); const m = wallWithHoles(w.len, w.holes, wallMat); m.position.y = 0; add(f.place(m, 0, 0)); const pl = box(w.len, 0.07, 0.015, M.paint(0xf4f2ee, 0.4)); pl.position.y = 0.035; add(f.place(pl, w.len / 2, 0.0075)); });
+  W.forEach(w => { const f = fr(w), sh = new THREE.Shape([new THREE.Vector2(-0.3, -0.3), new THREE.Vector2(w.len + 0.3, -0.3), new THREE.Vector2(w.len + 0.3, H + 0.3), new THREE.Vector2(-0.3, H + 0.3)]); w.holes.forEach(h => sh.holes.push(new THREE.Path(holePts(h).map(([x, y]) => new THREE.Vector2(x, y))))); if (!RL) { const shell = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: 0.25, bevelEnabled: false }), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false })); shell.castShadow = true; shell.userData.ptHide = true; shell.position.y = 0; add(f.place(shell, 0, -0.27)); } const m = wallWithHoles(w.len, w.holes, wallMat); m.position.y = 0; add(f.place(m, 0, 0)); if (RL) RL.charts.push({ kind: 'wall', mesh: m, w, f }); const pl = box(w.len - (RL ? 0.012 : 0), 0.07, 0.015, M.paint(0xf4f2ee, 0.4)); pl.position.y = 0.035; add(f.place(pl, w.len / 2, 0.0075)); });
   // ---- профиль
   const glow = glowTex(), ledLights = [];
+  // светодиодная лента у стены: ровная полоса света вдоль стены вниз
+  const led = (w, le, fl) => { const off = fl ? 0.045 : 0.028, y = H - (fl ? 0.045 : 0.012), dl = Math.hypot(w.nx * 0.5, 0.87), t = 0.02 / w.len, P0 = k => [w.a.x + (w.b.x - w.a.x) * k + w.nx * off, y, w.a.y + (w.b.y - w.a.y) * k + w.nz * off]; rl(le, { type: 2, p: P0(t), q: P0(1 - t), d: fl ? [w.nx * 0.5 / dl, -0.87 / dl, w.nz * 0.5 / dl] : [w.nx * 0.18, -0.98, w.nz * 0.18], w: [w.nx * 0.012, 0, w.nz * 0.012], I: 2.3 / Math.PI * 1.35, c: linc(0xffe0b0), tmin: 0.02 }); };
+  const addN = m => { m.userData.noOcc = true; scene.add(m); return m; }; // мелочь у потолка: теней не даёт
   W.forEach(w => {
     const i = w.i, a = w.a, b = w.b, nx = w.nx, nz = w.nz, len = w.len, mid = w.mid;
     const pr = by[R.wallProfile(room, i)], look = pr && pr.category === 'PROFILE' ? pr.look : 'STANDARD';
     const ia = { x: a.x + nx * 0.015, y: a.y + nz * 0.015 }, ib = { x: b.x + nx * 0.015, y: b.y + nz * 0.015 };
     if (look === 'FLOATING') {
-      const le = swE('led', 'led'), strip = boxAlong(ia, ib, 0.02, 0.02, H - 0.03, new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffe0b0, emissiveIntensity: night ? 5 : 0.6 })); scene.add(strip); le.objs.push(strip);
+      const le = swE('led', 'led'), strip = boxAlong(ia, ib, 0.02, 0.02, H - 0.03, new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffe0b0, emissiveIntensity: night ? 5 : 0.6 })); scene.add(strip); le.objs.push(strip); strip.userData.sw = le; strip.userData.noOcc = true;
       const gl = new THREE.Mesh(new THREE.PlaneGeometry(len, 0.9), new THREE.MeshBasicMaterial({ color: night ? 0xffcf88 : 0xfff2dc, map: glow, transparent: true, opacity: night ? 0.65 : 0.12, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
-      gl.position.set(mid.x + nx * 0.004, H - 0.45, mid.y + nz * 0.004); gl.lookAt(mid.x + nx, H - 0.45, mid.y + nz); gl.userData.ptHide = true; scene.add(gl); le.vis.push(gl);
-      if (night) ledLights.push([w, le]);
+      gl.position.set(mid.x + nx * 0.004, H - 0.45, mid.y + nz * 0.004); gl.lookAt(mid.x + nx, H - 0.45, mid.y + nz); gl.userData.ptHide = true; if (!RL) scene.add(gl); le.vis.push(gl);
+      if (night) ledLights.push([w, le]); if (RL && night) led(w, le, 1);
     } else if (look === 'SHADOW') {
       // теневой профиль со светодиодной лентой: светится сам зазор, свет ложится на стену сверху вниз; клавишей гаснет — снова тёмная щель
-      const le = swE('led', 'led'), gap = boxAlong(ia, ib, 0.03, 0.012, H - 0.006, new THREE.MeshStandardMaterial({ color: 0x0a0a0a, roughness: 1, emissive: 0xffe0b0, emissiveIntensity: night ? 5 : 0.5 })); scene.add(gap); le.objs.push(gap);
+      const le = swE('led', 'led'), gap = boxAlong(ia, ib, 0.03, 0.012, H - 0.006, new THREE.MeshStandardMaterial({ color: 0x0a0a0a, roughness: 1, emissive: 0xffe0b0, emissiveIntensity: night ? 5 : 0.5 })); scene.add(gap); le.objs.push(gap); gap.userData.sw = le; gap.userData.noOcc = true;
       const gl = new THREE.Mesh(new THREE.PlaneGeometry(len, 0.7), new THREE.MeshBasicMaterial({ color: night ? 0xffcf88 : 0xfff2dc, map: glow, transparent: true, opacity: night ? 0.7 : 0.1, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
-      gl.position.set(mid.x + nx * 0.004, H - 0.35, mid.y + nz * 0.004); gl.lookAt(mid.x + nx, H - 0.35, mid.y + nz); gl.userData.ptHide = true; scene.add(gl); le.vis.push(gl);
-      if (night) ledLights.push([w, le]);
+      gl.position.set(mid.x + nx * 0.004, H - 0.35, mid.y + nz * 0.004); gl.lookAt(mid.x + nx, H - 0.35, mid.y + nz); gl.userData.ptHide = true; if (!RL) scene.add(gl); le.vis.push(gl);
+      if (night) ledLights.push([w, le]); if (RL && night) led(w, le, 0);
     }
-    else scene.add(boxAlong(ia, ib, 0.03, 0.035, H - 0.018, new THREE.MeshStandardMaterial({ color: look === 'BAGUETTE_INSERT' ? 0xf2f2f2 : 0xffffff, roughness: 0.6 })));
+    else addN(boxAlong(ia, ib, 0.03, 0.035, H - 0.018, new THREE.MeshStandardMaterial({ color: look === 'BAGUETTE_INSERT' ? 0xf2f2f2 : 0xffffff, roughness: 0.6 })));
   });
   // ---- свет
   const spots = [], points = []; let halo = null;
   room.lights.forEach(l => {
     const p = by[l.id]; if (!p) return; const x = l.x, z = l.y; const g = new THREE.Group();
-    if (p.look === 'VENT') { const r = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.012, 8, 32), new THREE.MeshStandardMaterial({ color: 0xdddddd, metalness: 0.6, roughness: 0.3 })); r.rotation.x = Math.PI / 2; g.add(r); const grill = new THREE.Mesh(new THREE.CircleGeometry(0.095, 32), new THREE.MeshStandardMaterial({ color: 0x333333 })); grill.rotation.x = Math.PI / 2; grill.position.y = 0.002; g.add(grill); }
+    g.userData.noOcc = true; if (p.look === 'VENT') { const r = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.012, 8, 32), new THREE.MeshStandardMaterial({ color: 0xdddddd, metalness: 0.6, roughness: 0.3 })); r.rotation.x = Math.PI / 2; g.add(r); const grill = new THREE.Mesh(new THREE.CircleGeometry(0.095, 32), new THREE.MeshStandardMaterial({ color: 0x333333 })); grill.rotation.x = Math.PI / 2; grill.position.y = 0.002; g.add(grill); }
     else {
       const par = Fx3D.params(p), key = Fx3D.pick(p, (opts.models || {})[p.id]), lc = Fx3D.lightColor(par.kelvin), ch = Fx3D.isChandelier(p);
       if (Fx3D.mesh(key).ph) keys.push(key);
       fixture(g, key, par, night, lc);
       const e = swE(ch ? 'ch' : 'sp', swKey('l', l.x, l.y)); e.objs.push(g); g.userData.sw = e;
       // софит: широкий мягкий луч, как у настоящих GX53/LED (≈600 лм), двойной — вдвое больше
+      g.userData.fix = true; if (RL && night) { const md = ch && Fx3D.mesh(key), dn = ch && DOWN[key], k = md && par.diam ? par.diam / md.d0 : 1; if (dn) { md.glows.forEach(([v]) => rl(e, { type: 0, p: [x + v[0] * k, H - 0.03, z + v[1] * k], ...cone(dn[0], dn[1], dn[2], 1), r: dn[3], c: linc(lc), fix: g })); if (dn[4]) rl(e, { type: 1, p: [x, H - 0.12, z], I: dn[4], r: 0.16, c: linc(lc), fix: g, tmin: 0.02 }); } else rl(e, ch ? { type: 1, p: [x, H - 0.5, z], I: 2.6, r: 0.2, c: linc(lc), fix: g, ch: true, tmin: 0.02 } : { type: 0, p: [x, H - 0.008, z], ...cone((p.look === 'SPOT_DOUBLE' ? 5.4 : p.look === 'BH10' ? 3.4 : 3.0) * 1.529, 72, 42, 1), r: 0.042, c: linc(lc), fix: g }); }
       if (ch) points.push([x, H - 0.5, z, lc, 1, e]);
       else {
         spots.push([x, z, lc, 0.95, p.look === 'SPOT_DOUBLE' ? 5.4 : p.look === 'BH10' ? 3.4 : 3.0, 0.5, e]);
         // как на фото настоящих работ: вокруг горящего софита на полотне мягкий светлый ореол
-        if (night) { const hl = new THREE.Mesh(new THREE.CircleGeometry(p.look === 'SPOT_DOUBLE' ? 0.3 : 0.2, 32), new THREE.MeshBasicMaterial({ color: lc, map: halo || (halo = haloTex()), transparent: true, opacity: 0.3, depthWrite: false, blending: THREE.AdditiveBlending })); hl.rotation.x = Math.PI / 2; hl.position.set(0, -0.003, 0); hl.userData.ptHide = true; g.add(hl); e.vis.push(hl); }
+        if (night) { const hl = new THREE.Mesh(new THREE.CircleGeometry(p.look === 'SPOT_DOUBLE' ? 0.3 : 0.2, 32), new THREE.MeshBasicMaterial({ color: lc, map: halo || (halo = haloTex()), transparent: true, opacity: 0.3, depthWrite: false, blending: THREE.AdditiveBlending })); hl.rotation.x = Math.PI / 2; hl.position.set(0, -0.003, 0); hl.userData.ptHide = true; if (!RL) g.add(hl); e.vis.push(hl); }
       }
     }
     g.position.set(x, H, z); g.userData.id = p.id; scene.add(g); picks.push(g);
@@ -769,17 +830,18 @@ function buildPro(room, prices, opts) {
       if (p.look === 'LIGHT_LINE') {
         // световая линия как на фото реальных работ: яркая ровная полоса ~4,5 см, светит только вниз — мягкими широкими лучами
         // по всей длине (раньше лампа-точка под полотном у середины давала светлое пятно на потолке)
-        const lm = boxAlong(a, b, 0.045, 0.01, H - 0.004, lamp(night ? 6 : 1)); scene.add(lm); te.objs.push(lm);
+        const lm = boxAlong(a, b, 0.045, 0.01, H - 0.004, lamp(night ? 6 : 1)); scene.add(lm); te.objs.push(lm); lm.userData.sw = te; lm.userData.noOcc = true;
         const len = Math.hypot(b.x - a.x, b.y - a.y), n = Math.max(1, Math.min(4, Math.round(len / 1.3)));
+        if (RL && night) rl(te, { type: 2, p: [a.x, H - 0.012, a.y], q: [b.x, H - 0.012, b.y], w: [-(b.y - a.y) / len * 0.022, 0, (b.x - a.x) / len * 0.022], I: 4.5 * 1.097 / Math.PI, c: linc(0xfff1d0) });
         for (let i = 0; i < n; i++) { const f = (i + 0.5) / n; spots.push([a.x + (b.x - a.x) * f, a.y + (b.y - a.y) * f, 0xfff1d0, 1.2, 4.5 * len / n, 1, te]); }
-      } else scene.add(boxAlong(a, b, surface ? 0.03 : 0.02, surface ? 0.04 : 0.012, H - (surface ? 0.02 : 0.006), black));
+      } else addN(boxAlong(a, b, surface ? 0.03 : 0.02, surface ? 0.04 : 0.012, H - (surface ? 0.02 : 0.006), black));
     });
     const lp = by[t.lampId]; if (!lp || p.look === 'LIGHT_LINE') return;
     Trk.lampPoints(t).forEach(([q, d]) => {
       const g = new THREE.Group();
-      if (lp.look === 'LINEAR') { g.add(boxAlong({ x: -d[0] * 0.15, y: -d[1] * 0.15 }, { x: d[0] * 0.15, y: d[1] * 0.15 }, 0.025, 0.02, -0.04, black)); g.add(boxAlong({ x: -d[0] * 0.14, y: -d[1] * 0.14 }, { x: d[0] * 0.14, y: d[1] * 0.14 }, 0.02, 0.004, -0.051, lamp(night ? 6 : 0.8))); spots.push([q.x, q.y, 0xfff1d0, 1.15, 5, 1, te]); }
-      else { const c = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.12, 20), black); c.position.y = -0.08; g.add(c); const e = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.005, 20), lamp(night ? 3 : 0.8)); e.position.y = -0.142; g.add(e); spots.push([q.x, q.y, 0xfff1d0, 0.42, 12, 0.7, te]); }
-      g.position.set(q.x, H, q.y); g.userData.id = lp.id; g.userData.sw = te; te.objs.push(g); scene.add(g); picks.push(g);
+      if (lp.look === 'LINEAR') { g.add(boxAlong({ x: -d[0] * 0.15, y: -d[1] * 0.15 }, { x: d[0] * 0.15, y: d[1] * 0.15 }, 0.025, 0.02, -0.04, black)); g.add(boxAlong({ x: -d[0] * 0.14, y: -d[1] * 0.14 }, { x: d[0] * 0.14, y: d[1] * 0.14 }, 0.02, 0.004, -0.051, lamp(night ? 6 : 0.8))); spots.push([q.x, q.y, 0xfff1d0, 1.15, 5, 1, te]); if (RL && night) rl(te, { type: 2, p: [q.x - d[0] * 0.14, H - 0.056, q.y - d[1] * 0.14], q: [q.x + d[0] * 0.14, H - 0.056, q.y + d[1] * 0.14], w: [-d[1] * 0.01, 0, d[0] * 0.01], I: 5 * 1.01 / 0.28 / Math.PI, c: linc(0xfff1d0) }); }
+      else { const c = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.12, 20), black); c.position.y = -0.08; g.add(c); const e = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.005, 20), lamp(night ? 3 : 0.8)); e.position.y = -0.142; g.add(e); spots.push([q.x, q.y, 0xfff1d0, 0.42, 12, 0.7, te]); if (RL && night) rl(te, { type: 0, p: [q.x, H - 0.146, q.y], I: 12, r: 0.02, co: Math.cos(0.44), ci: Math.cos(0.12), pw: 0, c: linc(0xfff1d0) }); }
+      g.position.set(q.x, H, q.y); g.userData.id = lp.id; g.userData.sw = te; g.userData.noOcc = g.userData.fix = true; te.objs.push(g); scene.add(g); picks.push(g);
     });
   });
   // ---- подшторники и шторы
@@ -787,19 +849,19 @@ function buildPro(room, prices, opts) {
   rails.forEach(pts => {
     for (let i = 0; i + 1 < pts.length; i++) {
       const a = pts[i], b = pts[i + 1], len = Math.hypot(b.x - a.x, b.y - a.y); if (len < 0.1) continue;
-      scene.add(boxAlong(a, b, 0.06, 0.03, H - 0.015, new THREE.MeshStandardMaterial({ color: 0xf5f5f5 })));
-      const mk = (frac, amp, freq) => { const geo = new THREE.PlaneGeometry(len * frac, H - 0.06, Math.max(16, Math.round(len * frac * 30)), 1); const pos = geo.attributes.position, uv = geo.attributes.uv; for (let k = 0; k < pos.count; k++) { uv.setXY(k, pos.getX(k), pos.getY(k)); pos.setZ(k, Math.sin(pos.getX(k) * freq) * amp); } geo.computeVertexNormals(); return geo; };
+      addN(boxAlong(a, b, 0.06, 0.03, H - 0.015, new THREE.MeshStandardMaterial({ color: 0xf5f5f5 })));
+      const mk = Q.tess ? (frac, amp, freq) => drape(len * frac, H - 0.06, amp, freq, i * 7 + frac * 3) : (frac, amp, freq) => { const geo = new THREE.PlaneGeometry(len * frac, H - 0.06, Math.max(16, Math.round(len * frac * 30)), 1); const pos = geo.attributes.position, uv = geo.attributes.uv; for (let k = 0; k < pos.count; k++) { uv.setXY(k, pos.getX(k), pos.getY(k)); pos.setZ(k, Math.sin(pos.getX(k) * freq) * amp); } geo.computeVertexNormals(); return geo; };
       const rot = -Math.atan2(b.y - a.y, b.x - a.x);
-      const tm = new THREE.Mesh(mk(1, 0.02, 30), tulle); tm.position.set((a.x + b.x) / 2, (H - 0.06) / 2 + 0.01, (a.y + b.y) / 2); tm.rotation.y = rot; tm.translateZ(0.02); scene.add(tm);
-      [[0, 0.2], [0.8, 1]].forEach(([t0, t1]) => { const m = new THREE.Mesh(mk(t1 - t0, 0.045, 18), fabric); m.castShadow = m.receiveShadow = true; const tc = (t0 + t1) / 2; m.position.set(a.x + (b.x - a.x) * tc, (H - 0.06) / 2 + 0.01, a.y + (b.y - a.y) * tc); m.rotation.y = rot; m.translateZ(-0.025); scene.add(m); });
+      const tm = new THREE.Mesh(mk(1, 0.02, 30), tulle); tm.position.set((a.x + b.x) / 2, (H - 0.06) / 2 + 0.01, (a.y + b.y) / 2); tm.rotation.y = rot; tm.translateZ(0.02); tm.userData.noOcc = true; scene.add(tm);
+      [[0, 0.2], [0.8, 1]].forEach(([t0, t1]) => { const m = new THREE.Mesh(mk(t1 - t0, 0.045, 18), fabric); m.castShadow = m.receiveShadow = true; m.userData.cq = 1.8; const tc = (t0 + t1) / 2; m.position.set(a.x + (b.x - a.x) * tc, (H - 0.06) / 2 + 0.01, a.y + (b.y - a.y) * tc); m.rotation.y = rot; m.translateZ(-0.025); scene.add(m); });
     }
   });
   // ---- освещение сцены
   const pm = opts.pmrem; scene.environment = pm; scene.environmentIntensity = night ? 0.03 : 0.3;
-  if (!night) {
+  if (RL) dayLights(); else if (!night) {
     scene.add(new THREE.HemisphereLight(0xfff6ea, 0xb89a78, hasWin ? 0.55 : 0.9));
   }
-  if (!night && hasWin) {
+  if (!RL && !night && hasWin) {
     const wc = winWall.mid, sunPos = new THREE.Vector3(wc.x - winWall.nx * 5 + winWall.nz * 1.6, 1.6 + 3.4, wc.y - winWall.nz * 5 - winWall.nx * 1.6);
     const sun = new THREE.DirectionalLight(0xffe9c8, 7); sun.position.copy(sunPos); sun.target.position.set(wc.x + winWall.nx * 2.35 - winWall.nz * 0.75, 0, wc.y + winWall.nz * 2.35 + winWall.nx * 0.75); scene.add(sun, sun.target);
     sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); const sc = sun.shadow.camera; sc.left = sc.bottom = -6; sc.right = sc.top = 6; sc.near = 0.5; sc.far = 20; sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02; sun.shadow.radius = 4;
@@ -812,20 +874,20 @@ function buildPro(room, prices, opts) {
     // Масштаб: 1 ед. потока ≈ 160 лм (софит GX53 ≈ 600 лм, люстра ≈ 5000 лм, LED-профиль ≈ 300 лм/м).
     // 1 ед. потока ≈ 130 лм: софит ≈ 600 лм, люстра ≈ 4000 лм, стаканчик на треке ≈ 450 лм узким лучом, LED-профиль ≈ 300 лм/м
     const maxShadow = opts.shadows ?? 6; let sh = 0, flux = 0;
-    spots.forEach(([x, z, c, ang, I, pen, e]) => {
+    if (RL) spots.forEach(([, , , ang, I, pen, e]) => { e.flux += I * 2 * Math.PI * (1 - Math.cos(ang * (1 - pen / 2))); }); else spots.forEach(([x, z, c, ang, I, pen, e]) => {
       const sp = new THREE.SpotLight(c, I, 0, ang, pen, 2); sp.position.set(x, H - 0.03, z); sp.target.position.set(x, 0, z); scene.add(sp, sp.target);
       if (sh < maxShadow) { sp.castShadow = true; sp.shadow.mapSize.set(512, 512); sp.shadow.bias = -0.0006; sp.shadow.radius = 3; sp.shadow.camera.near = 0.05; sh++; }
       e.lights.push([sp, I]); e.flux += I * 2 * Math.PI * (1 - Math.cos(ang * (1 - pen / 2)));
     });
-    points.forEach(([x, y, z, c, k, e]) => { const pl = new THREE.PointLight(c, 2.6 * k, 0, 2); pl.position.set(x, y, z); if (k === 1) { pl.castShadow = true; pl.shadow.mapSize.set(512, 512); pl.shadow.bias = -0.002; pl.shadow.radius = 4; } scene.add(pl); e.lights.push([pl, 2.6 * k]); e.flux += 2.6 * k * 4 * Math.PI; });
+    points.forEach(([x, y, z, c, k, e]) => { if (RL) { e.flux += 2.6 * k * 4 * Math.PI; return; } const pl = new THREE.PointLight(c, 2.6 * k, 0, 2); pl.position.set(x, y, z); if (k === 1) { pl.castShadow = true; pl.shadow.mapSize.set(512, 512); pl.shadow.bias = -0.002; pl.shadow.radius = 4; } scene.add(pl); e.lights.push([pl, 2.6 * k]); e.flux += 2.6 * k * 4 * Math.PI; });
     // подсветка профиля: видимый свет — ровная полоса свечения на стене, а в комнату она даёт только рассеянный (отражённый) свет —
     // отдельные лампы-точки давали светлые пятна на полотне, которых в жизни нет
     ledLights.forEach(([w, e]) => { e.flux += 2.3 * w.len; });
-    if (kind === 'bed') scene.traverse(o => { if (o.material && o.material.emissiveIntensity === 1.2 && o.geometry.type === 'CylinderGeometry') { const wp = new THREE.Vector3(); o.getWorldPosition(wp); const pl = new THREE.PointLight(0xffc985, 1.6, 0, 2); pl.position.copy(wp); scene.add(pl); flux += 1.6 * 4 * Math.PI * 0.6; } });
+    if (kind === 'bed') scene.traverse(o => { if (o.material && o.material.emissiveIntensity === 1.2 && o.geometry.type === 'CylinderGeometry') { const wp = new THREE.Vector3(); o.getWorldPosition(wp); if (RL) { rl(null, { type: 1, p: [wp.x, wp.y, wp.z], I: 1.6, r: 0.07, c: linc(0xffc985) }); o.userData.noOcc = true; } else { const pl = new THREE.PointLight(0xffc985, 1.6, 0, 2); pl.position.copy(wp); scene.add(pl); } flux += 1.6 * 4 * Math.PI * 0.6; } });
     // отражённый свет: потолок, стены, пол — по их цвету
     const Af = Math.max(1, Geo.area(shape)), Aw = W.reduce((t, w) => t + w.len, 0) * H, A = 2 * Af + Aw, lum = c => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
     const rhoC = clamp(lum(col) * 0.9, 0.03, 0.9), unit = c => c.clone().multiplyScalar(1 / Math.max(c.r, c.g, c.b, 1e-3));
-    const hemi = new THREE.HemisphereLight(0xfff0de, 0xffe6cc, 0); scene.add(hemi);
+    const hemi = new THREE.HemisphereLight(0xfff0de, 0xffe6cc, 0); if (!RL) scene.add(hemi);
     my3.relight = (wh, fk) => {
       const wc = new THREE.Color(wh), rhoW = clamp(lum(wc) * 0.88, 0.03, 0.9), rhoF = floorRho(fk), rho = (Af * rhoC + Aw * rhoW + Af * rhoF) / A;
       let F = flux; SWE.forEach(e => { if (e.on) F += e.flux; });
@@ -839,24 +901,55 @@ function buildPro(room, prices, opts) {
   }
   // выключатель: свет и свечение плафонов гаснут без перестройки сцены
   my3.swApply = isOn => SWE.forEach(e => {
-    const on = !!isOn(e.t, e.k); e.on = on; e.lights.forEach(([L, I]) => { L.intensity = on ? I : 0; }); e.vis.forEach(o => { o.visible = on; });
+    const on = !!isOn(e.t, e.k); e.on = on; e.lights.forEach(([L, I]) => { L.intensity = on ? I : 0; }); e.vis.forEach(o => { o.visible = on; }); if (RL) return;
     e.objs.forEach(o => o.traverse(m => {
       if (!m.isMesh || !m.material || m.material.emissiveIntensity === undefined) return;
       if (m.userData.ei === undefined) { if (!(m.material.emissiveIntensity > 0)) return; m.material = m.material.clone(); m.userData.ei = m.material.emissiveIntensity; }
       m.material.emissiveIntensity = on ? m.userData.ei : 0;
     }));
   });
-  return { scene, keys, reflector, picks, win: winAt, furnObjs, fmode, walls: W, look: { wallMat, floor, kind, fkey, wallHex, relight: my3.relight, sw: { groups: SWG, SW, entries: SWE, apply: my3.swApply } } };
+  if (RL) realCharts(RL, { shape, floor, fkey, wallMat, wallHex, col });
+  return { scene, keys, reflector, picks, real: RL, win: winAt, furnObjs, fmode, walls: W, look: { wallMat, floor, kind, fkey, wallHex, relight: my3.relight, sw: { groups: SWG, SW, entries: SWE, apply: my3.swApply } } };
 }
 
 
+// ================== карты света для real3d.js ==================
+// сила света направленной лампы по её потоку: угол среза, где начинается спад, степень (градусы)
+// люстры с глухим плафоном светят только вниз, плоские — вниз и чуть вбок: поток на лампу, угол, начало спада, радиус, слабый боковой свет
+const DOWN = { c_cone: [15, 66, 40, 0.05], c_dome: [17, 74, 46, 0.06], c_trio: [7, 72, 44, 0.04], c_linear: [6, 82, 50, 0.05], c_dish: [24, 88, 45, 0.16, 0.2], c_square: [28, 88, 45, 0.2, 0.2] };
+function cone(flux, co, ci, pw) { const c0 = Math.cos(co * Math.PI / 180), c1 = Math.cos(ci * Math.PI / 180); let s = 0; for (let i = 0; i < 400; i++) { const c = (i + 0.5) / 400, t = clamp((c - c0) / (c1 - c0), 0, 1); s += t * t * (3 - 2 * t) * Math.pow(c, pw) / 400; } return { I: flux / (2 * Math.PI * s), co: c0, ci: c1, pw }; }
+// материал пола для карты: текстуры, оттенок, сколько света отражает
+function floorSpec(key) {
+  const p = floorParse(key) || floorParse('parquet'), F = p.F, o = p.o, av = floorAvg(key); const t = f => tex(F.tex + f, F.size, f === '_diff.jpg');
+  return { key, map: t('_diff.jpg'), nrm: t('_nor.jpg'), arm: t('_arm.jpg'), ns: 1, rough: F.rough, size: F.size, rho: (l => [av.r, av.g, av.b].map(v => v + (l - v) * 0.35))(0.2126 * av.r + 0.7152 * av.g + 0.0722 * av.b), tint: o ? (() => { const c = new THREE.Color(o.m || '#ffffff').multiplyScalar(Math.pow(o.b ?? 1, 2.2)); return new THREE.Vector4(c.r, c.g, c.b, o.s ?? 1); })() : null };
+}
+const wallRho = hex => { const c = new THREE.Color(hex), k = 0.88; return [c.r * k, c.g * k, c.b * k]; };
+function realCharts(RL, { shape, floor, fkey, wallHex, col }) {
+  const xs = shape.map(p => p.x), ys = shape.map(p => p.y), x0 = Math.min(...xs), y0 = Math.min(...ys), lu = Math.max(...xs) - x0, lv = Math.max(...ys) - y0, IN = 0.012;
+  // точка внутри комнаты; чуть снаружи — подвинуть внутрь, далеко — не считать
+  const spot = (u, v, tol) => { const p = { x: x0 + u, y: y0 + v }, ins = Lights.inside(shape, p); let best = null; for (let i = 0; i < shape.length; i++) { const a = shape[i], b = shape[(i + 1) % shape.length], ex = b.x - a.x, ey = b.y - a.y, L = Math.hypot(ex, ey); if (L < 1e-6) continue; const t = clamp(((p.x - a.x) * ex + (p.y - a.y) * ey) / (L * L), 0, 1), qx = a.x + ex * t, qy = a.y + ey * t, d = Math.hypot(p.x - qx, p.y - qy); if (!best || d < best.d) best = { d, qx, qy, nx: -ey / L, ny: ex / L }; } if (ins && best.d >= IN) return [u, v]; if (!ins && best.d > tol) return null; for (const k of [1, -1]) { const q = { x: best.qx + best.nx * IN * k, y: best.qy + best.ny * IN * k }; if (Lights.inside(shape, q)) return [q.x - x0, q.y - y0]; } return null; };
+  const fs = floorSpec(fkey); fs.map; RL.floorC = { value: new THREE.Color(1, 1, 1) }; RL.wallC = { value: new THREE.Color(wallHex) }; RL.ceilC = { value: col.clone().multiplyScalar(0.93) };
+  const out = [{ kind: 'floor', mesh: floor, o: [x0, 0, y0], u: [1, 0, 0], v: [0, 0, 1], n: [0, 1, 0], lu, lv, spot, rough: fs.rough, rho: fs.rho, mat: fs, size: fs.size, col: RL.floorC },
+    { kind: 'ceil', mesh: RL.ceil.mesh, look: RL.ceil.look, o: [x0, H, y0], u: [1, 0, 0], v: [0, 0, 1], n: [0, -1, 0], lu, lv, spot, rough: RL.ceil.look === 'MATTE' ? 0.95 : 0.3, rho: [col.r * 0.9, col.g * 0.9, col.b * 0.9], mat: {}, col: RL.ceilC }];
+  const wt = f => tex('painted_plaster_wall' + f, 2.2, f === '_gray.jpg'), wm = { map: wt('_gray.jpg'), nrm: wt('_nor.jpg'), arm: wt('_arm.jpg'), ns: 0.35 };
+  RL.charts.forEach(({ mesh, w }) => {
+    mesh.updateMatrixWorld(true); const e = mesh.matrixWorld.elements, holes = w.holes.map(holePts), inP = (q, x, y) => { let c = false; for (let i = 0, j = q.length - 1; i < q.length; j = i++) if ((q[i][1] > y) !== (q[j][1] > y) && x < (q[j][0] - q[i][0]) * (y - q[i][1]) / (q[j][1] - q[i][1]) + q[i][0]) c = !c; return c; };
+    const sp = (x, y, tol) => { for (const q of holes) { if (!inP(q, x, y)) continue; let b = null; for (let i = 0; i < q.length; i++) { const A = q[i], B = q[(i + 1) % q.length], ex = B[0] - A[0], ey = B[1] - A[1], L = Math.hypot(ex, ey); if (L < 1e-6) continue; const t = clamp(((x - A[0]) * ex + (y - A[1]) * ey) / (L * L), 0, 1), X = A[0] + ex * t, Y = A[1] + ey * t, d = Math.hypot(x - X, y - Y); if (Y < 0.02 && ey === 0) continue; if (!b || d < b.d) b = { d, X, Y }; } if (!b || b.d > tol) return null; const k = (b.d + IN) / Math.max(b.d, 1e-5); return b.d < 1e-5 ? null : [x + (b.X - x) * k, y + (b.Y - y) * k]; } return [x, y]; };
+    out.push({ kind: 'wall', mesh, o: [e[12], 0, e[14]], u: [e[0], e[1], e[2]], v: [0, 1, 0], n: [w.nx, 0, w.nz], lu: w.len, lv: H, spot: sp, rough: 0.9, rho: wallRho(wallHex), mat: wm, size: 2.2, col: RL.wallC });
+  });
+  RL.charts = out;
+}
 // ================== открытие в приложении ==================
 const LEVELS = {
   max: { tex: true, models: true, ao: true, bloom: true, dpr: 2, sun: 2048, spot: 512, shadows: 6, msaa: 4 },
   good: { tex: true, models: true, ao: false, bloom: true, dpr: 1.5, sun: 1024, spot: 512, shadows: 3, msaa: 2 },
   lite: { tex: false, models: false, ao: false, bloom: false, dpr: 1, sun: 1024, spot: 256, shadows: 2, msaa: 0 },
 };
-export function autoLevel(hint) {
+// «Авто» помнит, как телефон справился: не успевал даже на мелком кадре — в следующий раз откроется уровень легче
+const ORD = ['lite', 'good', 'max'];
+function learned(v) { try { if (v) localStorage.setItem('ptlk.3dauto', v); else return ORD.indexOf(localStorage.getItem('ptlk.3dauto')); } catch (e) { } return -1; }
+export function autoLevel(hint) { const a = ORD.indexOf(guessLevel(hint)), m = learned(); return ORD[m >= 0 ? Math.min(a, m) : a]; }
+function guessLevel(hint) {
   if (hint && LEVELS[hint]) return hint;
   const ua = navigator.userAgent, ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && 'ontouchend' in document);
   if (ios) return 'max'; // iPhone с iOS 16.4+ тянут полный режим
@@ -865,7 +958,7 @@ export function autoLevel(hint) {
   if (c >= 6 && mem >= 3) return 'good';
   return 'lite';
 }
-let ctx = null;
+let ctx = null, NOREAL = false;
 // Точка съёмки «изнутри» — как на одобренных снимках: из угла комнаты на высоте глаз, взгляд по диагонали
 // (видно потолок, стены, мебель и окно). Угол выбирается так, чтобы камера не попала в мебель и окно было в кадре.
 function cornerView(shape, scene, win) {
@@ -955,24 +1048,28 @@ export async function open3D(host, room, prices, opts, onPick) {
   host.classList.toggle('walk', !!my.walk);
   H = room.height >= 1.8 && room.height <= 6 ? +room.height : 2.7;
   const level = opts.level && opts.level !== 'auto' ? opts.level : autoLevel(opts.autoHint), L = LEVELS[level] || LEVELS.good;
-  Q.tex = L.tex; Q.models = L.models;
-  const W = host.clientWidth || 360, Hh = host.clientHeight || 360, dpr = Math.min(L.dpr, devicePixelRatio || 1);
-  const renderer = new THREE.WebGLRenderer({ antialias: !L.msaa, powerPreference: 'high-performance', preserveDrawingBuffer: !!opts.still }); renderer.setPixelRatio(dpr); renderer.setSize(W, Hh);
+  // «настоящий свет» — основной способ; старый (светильники считаются в каждом кадре) остаётся запасным, если телефон не смог
+  const real = !opts.classic && !NOREAL && canBake(), RV = RLV[level] || RLV.good;
+  Q.tex = real || L.tex; Q.models = real || L.models; Q.tess = real ? RV.tess : 0; Q.small = real && RV.tex < 1024; opts.real = real;
+  const W = host.clientWidth || 360, Hh = host.clientHeight || 360, dpr = Math.min(real ? RV.dpr : L.dpr, devicePixelRatio || 1);
+  const renderer = new THREE.WebGLRenderer({ antialias: !real && !L.msaa, depth: !real, stencil: false, powerPreference: 'high-performance', preserveDrawingBuffer: !!opts.still }); renderer.setPixelRatio(dpr); renderer.setSize(W, Hh);
   renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = opts.night ? 1.05 : 1.2;
-  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true;
+  renderer.shadowMap.enabled = !real; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true;
   // закрыть можно в любой момент, даже пока догружаются текстуры: иначе каждое переключение оставляет живой WebGL
-  my.stop = () => { my.alive = false; my.ui && my.ui.remove(); my.ro && my.ro.disconnect(); my.controls && my.controls.dispose(); my.comp && my.comp.dispose(); my.envRT && my.envRT.dispose(); my.scene && my.scene.traverse(o => { if (o.geometry && o.geometry !== UNIT_BALL && o.geometry !== UNIT_ROD) o.geometry.dispose(); }); renderer.dispose(); renderer.forceContextLoss(); };
+  my.stop = () => { my.alive = false; my.onStop && my.onStop(); if (my.real && level !== 'lite' && (!opts.level || opts.level === 'auto') && my.real.weak()) learned(ORD[ORD.indexOf(level) - 1]); my.real && my.real.dispose(); my.ui && my.ui.remove(); my.ro && my.ro.disconnect(); my.controls && my.controls.dispose(); my.comp && my.comp.dispose(); my.envRT && my.envRT.dispose(); my.scene && my.scene.traverse(o => { if (o.geometry && o.geometry !== UNIT_BALL && o.geometry !== UNIT_ROD) o.geometry.dispose(); }); renderer.dispose(); renderer.forceContextLoss(); };
   host.innerHTML = ''; host.appendChild(renderer.domElement);
+  // телефон забрал видеопамять (свернули приложение, позвонили), а потом вернул: комната строится заново на том же месте
+  my.now = {}; renderer.domElement.addEventListener('webglcontextrestored', () => { if (ctx === my) open3D(host, Object.assign(room, my.now), prices, opts, onPick).catch(e => console.warn('3d', e)); });
   // нажатия по мебели ловим раньше вращения камеры (слушатели ставятся до OrbitControls)
   const fp = {}; ['pointerdown', 'pointermove', 'pointerup', 'pointercancel'].forEach(t => renderer.domElement.addEventListener(t, ev => fp[t] && fp[t](ev), true)); renderer.domElement.style.touchAction = 'none'; renderer.domElement.style.display = 'block';
-  const pmrem = new THREE.PMREMGenerator(renderer), envRT = pmrem.fromScene(new RoomEnvironment(), 0.04); opts.pmrem = envRT.texture; pmrem.dispose();
+  let envRT = null; opts.pmrem = null; if (!real) { const pmrem = new THREE.PMREMGenerator(renderer); envRT = pmrem.fromScene(new RoomEnvironment(), 0.04); opts.pmrem = envRT.texture; pmrem.dispose(); }
   const ps = renderer.getDrawingBufferSize(new THREE.Vector2()); opts.rw = Math.min(ps.x, 1280); opts.rh = Math.min(ps.y, 1280); opts.shadows = L.shadows;
   PEND.length = 0;
-  const { scene, keys, picks, win, furnObjs, fmode, walls, look } = buildPro(room, prices, opts);
+  const { scene, keys, picks, win, furnObjs, fmode, walls, look, real: RD } = buildPro(room, prices, opts);
   const swOff0 = new Set(SWOFF && SWOFF.id === room.id ? SWOFF.off : []); SWOFF = { id: room.id, off: [...swOff0] };
   const swAll = () => look.sw.apply((t, k) => !swOff0.has(look.sw.SW.of(t, k))); swAll();
   // ночью яркость считается по включённым светильникам комнаты (и меняется вместе с цветом стен и пола)
-  if (opts.night && look.relight) renderer.toneMappingExposure = look.relight(look.wallHex, look.fkey);
+  if (!real && opts.night && look.relight) renderer.toneMappingExposure = look.relight(look.wallHex, look.fkey);
   const autoFov = () => opts.fov || (opts.inside ? (cam.aspect < 1 ? 78 : 58) : 50);
   const cam = new THREE.PerspectiveCamera(50, W / Hh, 0.05, 80); cam.fov = autoFov(); cam.updateProjectionMatrix();
   Object.assign(my, { renderer, scene, cam, level, night: !!opts.night, alive: true, envRT });
@@ -994,7 +1091,7 @@ export async function open3D(host, room, prices, opts, onPick) {
   controls.update();
   // постобработка
   let comp = null;
-  if (L.ao || L.bloom) {
+  if (!real && (L.ao || L.bloom)) {
     const rt = new THREE.WebGLRenderTarget(ps.x, ps.y, { type: THREE.HalfFloatType, samples: L.msaa });
     comp = new EffectComposer(renderer, rt); comp.setPixelRatio(dpr); comp.setSize(W, Hh); comp.addPass(new RenderPass(scene, cam));
     if (L.ao) { const ao = my.ao = new GTAOPass(scene, cam, ps.x, ps.y); ao.updateGtaoMaterial({ radius: 0.5, distanceExponent: 1.6, thickness: 1.2, scale: 1.1, samples: 12 }); ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 12 }); ao.blendIntensity = opts.night ? 0.7 : 1.0; comp.addPass(ao); }
@@ -1002,23 +1099,35 @@ export async function open3D(host, room, prices, opts, onPick) {
     comp.addPass(new OutputPass());
   }
   my.comp = comp;
-  const full = () => { if (!my.alive || my.paused) return; scene.traverse(o => { if (o.isMesh && o.material && (o.material.transparent || o.material.blending === THREE.AdditiveBlending)) o.userData.noAO = true; }); comp ? comp.render() : renderer.render(scene, cam); my.post && my.post(); };
-  const fast = () => { if (!my.alive || my.paused) return; renderer.render(scene, cam); my.post && my.post(); };
-  my.full = full;
+  const full0 = () => { if (!my.alive || my.paused) return; scene.traverse(o => { if (o.isMesh && o.material && (o.material.transparent || o.material.blending === THREE.AdditiveBlending)) o.userData.noAO = true; }); comp ? comp.render() : renderer.render(scene, cam); my.post && my.post(); };
+  const fast0 = () => { if (!my.alive || my.paused) return; renderer.render(scene, cam); my.post && my.post(); };
+  // настоящий свет: кадр на ходу (fast) и чистый кадр, который доводится, пока камера стоит (full)
+  let R3 = null, accOn = false; const accum = () => { if (!my.alive || my.paused || loop) { accOn = false; return; } if (R3.frame({})) requestAnimationFrame(accum); else accOn = false; };
+  const full = () => { if (!real) return full0(); if (!my.alive || my.paused || !R3.lit) return; R3.accN = 0; R3.frame({ reset: true }); my.post && my.post(); if (!accOn) { accOn = true; requestAnimationFrame(accum); } };
+  const fast = () => { if (!real) return fast0(); if (!my.alive || my.paused) return; const t = performance.now(); if (loop) R3.tick(t - lastFast); lastFast = t; R3.frame({ moving: true }); my.post && my.post(); };
+  let loop = false, last = 0, lastFast = 0;
+  my.full = full; my.fastDraw = fast;
   // первый кадр сразу, потом — когда догрузятся текстуры и модели
-  fast();
-  await Promise.all(PEND.concat(keys.map(k => Fx3D.loadPH(k)))); await new Promise(r => setTimeout(r, 30)); if (!my.alive) return my;
+  if (!real) fast();
+  await Promise.all(PEND.concat(keys.map(k => Fx3D.loadPH(k)))); await new Promise(r => setTimeout(r, real ? 0 : 30)); if (!my.alive) return my;
   swAll(); // модели люстр догрузились — их плафоны тоже гаснут
-  scene.traverse(o => { if (o.isLight && o.castShadow) { const big = o.isDirectionalLight, sz = big ? L.sun : L.spot; o.shadow.mapSize.set(sz, sz); if (o.shadow.map) { o.shadow.map.dispose(); o.shadow.map = null; } } });
+  if (real) {
+    const c0 = Lights.center(room.shape);
+    try {
+      R3 = my.real = new Real3D({ renderer, scene, cam, level, H, shape: room.shape, night: !!opts.night, inside: !!opts.inside, charts: RD.charts, entries: RD.entries, base: RD.base, dyn: new Set(furnObjs.values()), pc: [c0.x, c0.y], exposure: () => renderer.toneMappingExposure });
+      await new Promise((ok, no) => { R3.onFail = m => no(new Error(m)); R3.onLit = () => { renderer.toneMappingExposure = R3.autoExposure(); if (my.ready) { if (!loop && (R3.done || !opts.still)) full(); } else ok(); }; my.onStop = ok; R3.build(); R3.start(); });
+    } catch (e) { if (!my.alive) return my; console.warn('real3d', e); NOREAL = true; opts.cam = opts.cam || null; return open3D(host, room, prices, { ...opts, real: false }, onPick); }
+    if (!my.alive) return my; R3.onFail = m => console.warn('real3d', m);
+  }
+  if (!real) scene.traverse(o => { if (o.isLight && o.castShadow) { const big = o.isDirectionalLight, sz = big ? L.sun : L.spot; o.shadow.mapSize.set(sz, sz); if (o.shadow.map) { o.shadow.map.dispose(); o.shadow.map = null; } } });
   renderer.shadowMap.needsUpdate = true; full();
   // рисуем только когда двигают; после остановки — кадр полного качества
-  let loop = false, last = 0;
   const tick = () => { if (!my.alive) { loop = false; return; } const now = performance.now(), moved = my.walk ? my.step && my.step(now) : controls.update(); if (moved) { last = now; my.walk ? my.walkDraw(now) : fast(); } if (now - last < 220) requestAnimationFrame(tick); else { loop = false; full(); my.onIdle && my.onIdle(); } };
   const kick = () => { last = performance.now(); if (!loop) { loop = true; requestAnimationFrame(tick); } };
   controls.addEventListener('start', kick); controls.addEventListener('change', kick);
   renderer.domElement.addEventListener('wheel', kick, { passive: true });
   // нажатие на светильник
-  const ray = new THREE.Raycaster(); let down = null;
+  const ray = new THREE.Raycaster(); ray.layers.enableAll(); let down = null;
   renderer.domElement.addEventListener('pointerdown', ev => { down = { x: ev.clientX, y: ev.clientY }; kick(); });
   renderer.domElement.addEventListener('pointerup', ev => {
     if (!down || Math.hypot(ev.clientX - down.x, ev.clientY - down.y) > 6) return; if (my.swTap && my.swTap(ev)) return; const r = renderer.domElement.getBoundingClientRect();
@@ -1030,9 +1139,11 @@ export async function open3D(host, room, prices, opts, onPick) {
   const FS = { mode: fmode, items: ((room.furn && room.furn.items) || []).map(x => ({ ...x })), objs: furnObjs, sel: null, drag: null, menu: false, lib: false, cat: '', cols: false };
   try { FS.tipDone = !!localStorage.getItem('p3f.tip'); } catch (e) { FS.tipDone = false; }
   const li3 = L3_CODES.indexOf(opts.lang), tr = t => (li3 >= 0 && L3[t] && L3[t][li3]) || t;
-  const emit = () => opts.onFurn && opts.onFurn({ mode: FS.mode, items: FS.items.map(x => ({ ...x })) });
+  const emit = () => { const f = my.now.furn = { mode: FS.mode, items: FS.items.map(x => ({ ...x })) }; opts.onFurn && opts.onFurn(f); };
   const libOf = id => { const it = FS.items.find(i => i.id === id); return it && LIB.find(x => x.id === it.t); };
-  const settle = () => { const pend = PEND.splice(0); renderer.shadowMap.needsUpdate = true; kick(); Promise.all(pend).then(() => { if (!my.alive) return; renderer.shadowMap.needsUpdate = true; kick(); }); };
+  // мебель поставили, сдвинули, перекрасили: свет комнаты считается заново (старый остаётся, пока не готов новый)
+  const remake = () => { if (!real) return settle(); const pend = PEND.splice(0); R3.sync(); R3.dyn = new Set(FS.objs.values()); kick(); Promise.all(pend).then(() => { if (!my.alive) return; R3.build(); R3.start(); kick(); }); };
+  const settle = () => { if (real) { R3.sync(); kick(); return; } const pend = PEND.splice(0); renderer.shadowMap.needsUpdate = true; kick(); Promise.all(pend).then(() => { if (!my.alive) return; renderer.shadowMap.needsUpdate = true; kick(); }); };
   const ndc = ev => { const r = renderer.domElement.getBoundingClientRect(); return new THREE.Vector2((ev.clientX - r.left) / r.width * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1); };
   const floorAt = ev => { ray.setFromCamera(ndc(ev), cam); const v = new THREE.Vector3(); return ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), v); };
   const furnAt = ev => {
@@ -1069,25 +1180,25 @@ export async function open3D(host, room, prices, opts, onPick) {
     if (!L.ctr) { const ox = opts.inside ? cam.position.x : c0.x, oy = opts.inside ? cam.position.z : c0.y; walls.forEach(w => { const ex = w.b.x - w.a.x, ey = w.b.y - w.a.y, den = dir.x * ey - dir.z * ex; if (Math.abs(den) < 1e-6) return; const t = ((w.a.x - ox) * ey - (w.a.y - oy) * ex) / den, u = ((w.a.x - ox) * dir.z - (w.a.y - oy) * dir.x) / den; if (t > 0.3 && u >= 0 && u <= 1 && (!wallHit || t < wallHit.t)) wallHit = { t, x: ox + dir.x * t - w.nx * 0.0, y: oy + dir.z * t }; }); }
     const ok = (wallHit && fit(it, L, wallHit.x, wallHit.y)) || tries.some(([x, y]) => fit(it, L, x - Math.sin(it.rot) * off, y - Math.cos(it.rot) * off));
     if (!ok) { it.x = c0.x; it.y = c0.y; }
-    FS.items.push(it); const g = makeItem(it); scene.add(g); FS.objs.set(it.id, g); emit(); select(it.id);
+    FS.items.push(it); const g = makeItem(it); scene.add(g); FS.objs.set(it.id, g); emit(); select(it.id); if (real) remake();
   };
   const act = {
-    rot() { const it = FS.items.find(i => i.id === FS.sel), g = FS.objs.get(FS.sel); if (!it || !g) return; it.rot = +(((it.rot || 0) + Math.PI / 4) % (Math.PI * 2)).toFixed(4); g.rotation.y = it.rot; emit(); settle(); },
-    del() { const g = FS.objs.get(FS.sel); if (g) { scene.remove(g); FS.objs.delete(FS.sel); } FS.items = FS.items.filter(i => i.id !== FS.sel); FS.sel = null; emit(); ui(); settle(); },
-    color(c) { const it = FS.items.find(i => i.id === FS.sel), g0 = FS.objs.get(FS.sel); if (!it || !g0) return; it.color = '#' + c.toString(16).padStart(6, '0'); scene.remove(g0); const g = makeItem(it); scene.add(g); FS.objs.set(it.id, g); g.add(selFrame(libOf(it.id))); emit(); settle(); },
+    rot() { const it = FS.items.find(i => i.id === FS.sel), g = FS.objs.get(FS.sel); if (!it || !g) return; it.rot = +(((it.rot || 0) + Math.PI / 4) % (Math.PI * 2)).toFixed(4); g.rotation.y = it.rot; emit(); if (real) R3.move(); remake(); },
+    del() { const g = FS.objs.get(FS.sel); if (g) { scene.remove(g); FS.objs.delete(FS.sel); } FS.items = FS.items.filter(i => i.id !== FS.sel); FS.sel = null; emit(); ui(); remake(); },
+    color(c) { const it = FS.items.find(i => i.id === FS.sel), g0 = FS.objs.get(FS.sel); if (!it || !g0) return; it.color = '#' + c.toString(16).padStart(6, '0'); scene.remove(g0); const g = makeItem(it); scene.add(g); FS.objs.set(it.id, g); g.add(selFrame(libOf(it.id))); emit(); remake(); },
   };
   // ---------- пол и стены: меняются сразу, без перестройки сцены
   const LK = { open: false, pal: false, floor: look.fkey, wall: isHex(room.wallColor) ? room.wallColor.toLowerCase() : null };
-  const emitLook = () => opts.onLook && opts.onLook({ floor: LK.floor, wallColor: LK.wall });
-  const setFloor = k => { if (!floorParse(k) || k === LK.floor) return; LK.floor = k; const m0 = look.floor.material; look.floor.material = floorMat(k); m0.dispose(); relit(); emitLook(); ui(); settle(); };
-  const relit = () => { if (my.night && look.relight) renderer.toneMappingExposure = look.relight(LK.wall || look.wallHex, LK.floor); };
-  const setWall = c => { c = c.toLowerCase(); LK.wall = c; setWallColor(look.wallMat, c); relit(); emitLook(); ui(); settle(); };
+  const emitLook = () => { my.now.floor = LK.floor; my.now.wallColor = LK.wall; opts.onLook && opts.onLook({ floor: LK.floor, wallColor: LK.wall }); };
+  const setFloor = k => { if (!floorParse(k) || k === LK.floor) return; LK.floor = k; if (real) { const f = floorSpec(k), pend = PEND.splice(0); relit(); emitLook(); ui(); Promise.all(pend).then(() => { if (my.alive && LK.floor === k) { R3.setFloor(f); kick(); } }); return; } const m0 = look.floor.material; look.floor.material = floorMat(k); m0.dispose(); relit(); emitLook(); ui(); settle(); };
+  const relit = () => { if (!real && my.night && look.relight) renderer.toneMappingExposure = look.relight(LK.wall || look.wallHex, LK.floor); };
+  const setWall = c => { c = c.toLowerCase(); LK.wall = c; setWallColor(look.wallMat, c); relit(); emitLook(); ui(); if (real) { RD.wallC.value.set(c); R3.setWall(wallRho(c)); if (R3.units.size && walls.some(w => w.holes.some(h => h.dark))) { R3.units.clear(); R3.build(); R3.start(); } } settle(); };
   const setMode = m => { if (m === FS.mode) return ui(); FS.mode = m; emit(); open3D(host, { ...room, furn: { mode: m, items: FS.items }, floor: LK.floor, wallColor: LK.wall }, prices, opts, onPick); };
   // ---------- выключатели: клавиша гасит/включает свои светильники; что на какой клавише — группой или по одному
   const SG = look.sw, SW = SG.SW, KN = () => Array.from({ length: SW.n }, (_, i) => i + 1);
   const SWS = { open: false, pick: false, cur: 1, off: swOff0, anc: [], lab: null };
-  const swRun = () => { SWOFF = { id: room.id, off: [...SWS.off] }; SG.apply((t, k) => !SWS.off.has(SW.of(t, k))); relit(); settle(); };
-  const emitSw = () => opts.onSwitch && opts.onSwitch(SW.json());
+  const swRun = () => { SWOFF = { id: room.id, off: [...SWS.off] }; SG.apply((t, k) => !SWS.off.has(SW.of(t, k))); relit(); if (real) R3.relight(); settle(); };
+  const emitSw = () => { my.now.switches = SW.json(); opts.onSwitch && opts.onSwitch(my.now.switches); };
   const swN = n => { SW.n = n; Object.keys(SW.g).forEach(t => { if (SW.g[t] > n) SW.g[t] = n; }); Object.keys(SW.a).forEach(k => { if (SW.a[k] > n) delete SW.a[k]; }); [...SWS.off].forEach(k => { if (k > n) SWS.off.delete(k); }); if (SWS.cur > n) SWS.cur = n; emitSw(); swRun(); };
   const swGroup = (t, key) => { const gr = SG.groups.find(x => x.t === t); if (!gr) return; SW.g[t] = key; gr.keys.forEach(k => delete SW.a[k]); emitSw(); swRun(); };
   // режим «по одному»: у каждого светильника — кружок с номером клавиши; нажатие переносит его на выбранную клавишу
@@ -1122,13 +1233,13 @@ export async function open3D(host, room, prices, opts, onPick) {
     if (!d.moved && Math.hypot(ev.clientX - d.x0, ev.clientY - d.y0) < 6) return; d.moved = true;
     const p = floorAt(ev); if (!p) return; const it = FS.items.find(i => i.id === d.id), L = libOf(d.id), g = FS.objs.get(d.id); if (!it || !L || !g) return;
     if (!fit(it, L, p.x + d.off.x, p.z + d.off.y)) return; place(g, it);
-    if (!d.raf) d.raf = requestAnimationFrame(() => { d.raf = 0; renderer.shadowMap.needsUpdate = true; fast(); });
+    if (!d.raf) d.raf = requestAnimationFrame(() => { d.raf = 0; renderer.shadowMap.needsUpdate = true; if (real) R3.move(); fast(); });
   };
   fp.pointerup = fp.pointercancel = ev => {
     if (my.walk) return wk.up(ev);
     const d = FS.drag; if (!d) return; ev.stopImmediatePropagation(); if (ev.pointerId !== d.pid) return; FS.drag = null;
     if (d.moved) { emit(); if (!FS.tipDone) { FS.tipDone = true; try { localStorage.setItem('p3f.tip', '1'); } catch (e) { } ui(); } }
-    settle();
+    d.moved ? remake() : settle();
   };
   my.unsel = () => { if (FS.sel) select(null); if (FS.menu) { FS.menu = false; ui(); } };
   const ui0 = document.createElement('div'); ui0.className = 'p3f'; host.appendChild(ui0); my.ui = ui0;
@@ -1280,6 +1391,7 @@ export async function open3D(host, room, prices, opts, onPick) {
     };
     // на ходу — без теней в углах, а если телефон не успевает — ещё проще; остановились — полное качество
     my.walkDraw = () => {
+      if (real) return fast();
       if (hq && frames > 12 && ema > 30) { hq = false; frames = 0; ema = 16; }
       if (comp && hq) { if (my.ao) my.ao.enabled = false; full(); if (my.ao) my.ao.enabled = true; } else fast();
     };
@@ -1305,7 +1417,7 @@ export function close3D() { if (ctx) { ctx.stop && ctx.stop(); ctx.alive = false
 // ================== «Фото-рендер»: трассировка лучей одного кадра ==================
 let PT = null;
 export async function photo3D(o = {}) {
-  const my = ctx; if (!my || !my.alive || !my.ready) throw new Error('3D ещё не готов');
+  const my = ctx; if (!my || !my.alive || !my.ready) throw new Error('3D ещё не готов'); if (my.real) throw new Error('нет');
   if (!PT) PT = await import('./vendor/pathtracer.js');
   const { renderer, scene, cam } = my, night = my.night;
   my.lookOff && my.lookOff();

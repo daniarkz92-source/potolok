@@ -227,7 +227,7 @@ function v3D(eid, rid) {
 const Q3N = { auto: 'Качество: авто', max: 'Максимум', good: 'Хорошо', lite: 'Лёгкий' };
 function q3Sheet() {
   const cur = S.settings.q3d || 'auto', now = window.level3D ? window.level3D() : null;
-  sheet(`<h3>Качество 3D</h3>${[['auto', 'Авто' + (now ? ' (сейчас: ' + Q3N[now] + ')' : ''), 'Приложение само выбирает по телефону'], ['max', 'Максимум', 'Фото-материалы, мебель, мягкие тени в углах, свечение ламп'], ['good', 'Хорошо', 'Фото-материалы и мебель, без мягких теней в углах'], ['lite', 'Лёгкий', 'Простые материалы — для старых телефонов']].map(([k, t, d]) => `<div class="ch ${cur === k ? 'on' : ''}" data-s="${k}"><span class="rad"></span><span class="col"><span>${esc(t)}</span><span class="sm">${esc(d)}</span></span></div>`).join('')}`, (k, close) => { S.settings.q3d = k; saveLocal(); close(); render(); });
+  sheet(`<h3>Качество 3D</h3>${[['auto', 'Авто' + (now ? ' (сейчас: ' + Q3N[now] + ')' : ''), 'Приложение само выбирает по телефону'], ['max', 'Максимум', 'Как настоящая комната: мягкий свет, отражения, свечение ламп'], ['good', 'Хорошо', 'Тот же свет и мебель, отражения проще'], ['lite', 'Лёгкий', 'Для слабых телефонов: тот же свет и мебель, работает быстрее всего']].map(([k, t, d]) => `<div class="ch ${cur === k ? 'on' : ''}" data-s="${k}"><span class="rad"></span><span class="col"><span>${esc(t)}</span><span class="sm">${esc(d)}</span></span></div>`).join('')}`, (k, close) => { S.settings.q3d = k; saveLocal(); close(); render(); });
 }
 let photoAbort = null;
 async function photoRender() {
