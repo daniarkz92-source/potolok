@@ -28,7 +28,7 @@ function texAvg(t) {
 // ================== мебель и мелочи → точки света и сетки для рисования ==================
 // Один «предмет» — всё, что лежит прямо в сцене (диван, окно, люстра). Координаты — в осях предмета, чтобы двигать без пересчёта.
 const isGlass = m => m.isMeshPhysicalMaterial && m.transparent && !(m.emissiveIntensity > 0 && m.emissive && m.emissive.getHex());
-function matKey(m) { return [m.map ? m.map.uuid : '', m.normalMap ? m.normalMap.uuid : '', m.roughnessMap ? m.roughnessMap.uuid : '', m.alphaTest > 0 || (m.transparent && m.map && m.alphaTest !== 0) ? 'A' : '', m.transparent ? 'T' : '', m.normalMap ? m.normalScale.x.toFixed(2) : ''].join('|'); }
+function matKey(m) { return [m.map ? m.map.uuid : '', m.normalMap ? m.normalMap.uuid : '', m.roughnessMap ? m.roughnessMap.uuid : '', m.alphaTest > 0 || (m.transparent && m.map && m.alphaTest !== 0) ? 'A' : '', m.transparent ? 'T' : '', m.normalMap ? m.normalScale.x.toFixed(2) : '', m.userData.bk ? m.userData.bk.t.uuid : ''].join('|'); }
 function subdivide(P, N, U, I, L) { // рёбра длиннее L делим пополам, пока не станут короче (без щелей: решение зависит только от ребра)
   const L2 = L * L * 1.7;
   for (let it = 0; it < 7; it++) {
@@ -57,7 +57,7 @@ function makeUnit(root, L, o) { // o.fix — светильник (свет бе
     for (let i = 0; i < p.count; i++) { _v.fromBufferAttribute(p, i).applyMatrix4(_m); P[i * 3] = _v.x; P[i * 3 + 1] = _v.y; P[i * 3 + 2] = _v.z; _v.fromBufferAttribute(n1, i).applyMatrix3(_n).normalize(); N[i * 3] = _v.x; N[i * 3 + 1] = _v.y; N[i * 3 + 2] = _v.z; U[i * 2] = uv ? uv.getX(i) : 0; U[i * 2 + 1] = uv ? uv.getY(i) : 0; }
     if (mt.map && uv) { const t = mt.map; if (t.repeat.x !== 1 || t.repeat.y !== 1 || t.offset.x || t.offset.y) for (let i = 0; i < p.count; i++) { U[i * 2] = U[i * 2] * t.repeat.x + t.offset.x; U[i * 2 + 1] = U[i * 2 + 1] * t.repeat.y + t.offset.y; } }
     let I = ix ? Array.from(ix.array) : Array.from({ length: p.count }, (_, i) => i); if (mt.side === THREE.BackSide !== flip) for (let i = 0; i < I.length; i += 3) { const t = I[i + 1]; I[i + 1] = I[i + 2]; I[i + 2] = t; } if (mt.side === THREE.BackSide) for (let i = 0; i < N.length; i++) N[i] = -N[i];
-    const dbl = mt.side === THREE.DoubleSide, thin = dbl && (mt.transparent || mt.alphaTest > 0); if (!o.fix) I = subdivide(P, N, U, I, L * (thin && mt.transparent ? 2 : 1));
+    const dbl = mt.side === THREE.DoubleSide, thin = dbl && (mt.transparent || mt.alphaTest > 0); if (!o.fix) I = subdivide(P, N, U, I, L * (m.userData.ld || (thin && mt.transparent ? 2 : 1)));
     const k = matKey(mt) + (thin ? '|2' : '|') + (m.userData.sw ? '|S' : ''); if (!parts.has(k)) parts.set(k, { k, mt, thin, P: [], N: [], U: [], C: [], M: [], G: [], I: [], tw: [], rho: [], occ: [], vc: [] }); const Q = parts.get(k), n0 = Q.P.length / 3, nv = P.length / 3;
     const av = texAvg(mt.map), em = mt.emissive && mt.emissiveIntensity > 0 ? mt.emissive.clone().multiplyScalar(mt.emissiveIntensity * (o.glow ? mt.emissiveIntensity > 2 ? 4 : 1.7 : 1)) : null, vc = mt.vertexColors && g.attributes.color, occ = o.occ && !m.userData.noOcc && !(mt.transparent && !mt.map), wall = mt.userData.wall ? 1 : 0;
     for (let s = 0; s < (dbl && !thin ? 2 : 1); s++) { // листья и тюль — один слой: свет спереди и сзади складывается
@@ -93,22 +93,28 @@ const SRGB = 'vec3 srgb(vec3 c) { return mix(c * 12.92, 1.055 * pow(c, vec3(1. /
 // как отдаём цвет: uTm — сразу готовая картинка (быстрый путь), uEnc — сжатый запас яркости (очень старые телефоны), иначе как есть
 const FIN = `uniform float uTm, uEnc; uniform vec3 uX; ${TM} ${SRGB} vec3 fin(vec3 c) { return uTm > 0. ? srgb(aces(c * uX)) : uEnc > 0. ? c / (1. + c) : c; }`;
 const VS = `
+#ifdef CEN
+#define CI centroid
+#else
+#define CI
+#endif
+// centroid: у очень узких граней (зазоры дверей издали) свет иначе «вылетает» за край и даёт белые точки
 in vec4 aC; in vec2 aM;
 #ifdef CHART
 in vec2 uv1; out vec2 vL;
 #else
-in vec3 aE; out vec3 vE;
+in vec3 aE; CI out vec3 vE;
 #ifdef NRM
-in vec4 aD; out vec4 vD;
+in vec4 aD; CI out vec4 vD;
 #endif
 #endif
 #ifdef EMI
-in vec3 aG; out vec3 vG;
+in vec3 aG; CI out vec3 vG;
 #endif
 #ifdef NRM
-in vec4 tangent; out vec4 vT;
+in vec4 tangent; CI out vec4 vT;
 #endif
-out vec3 vW, vN; out vec2 vU; out vec4 vC; out vec2 vM;
+out vec3 vW; CI out vec3 vN; out vec2 vU; CI out vec4 vC; CI out vec2 vM;
 void main() {
   vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; mat3 m = mat3(modelMatrix); vN = m * normal; vU = uv; vC = aC; vM = aM;
 #ifdef CHART
@@ -130,19 +136,24 @@ void main() {
 const FS = `
 precision highp float; precision highp samplerCube;
 layout(location = 0) out vec4 o;
-in vec3 vW, vN; in vec2 vU; in vec4 vC; in vec2 vM;
+#ifdef CEN
+#define CI centroid
+#else
+#define CI
+#endif
+in vec3 vW; CI in vec3 vN; in vec2 vU; CI in vec4 vC; CI in vec2 vM;
 uniform samplerCube uProbe; uniform vec3 uPc, uB0, uB1; uniform float uPk, uRef, uDe; uniform vec3 uAmb, uWn; uniform vec4 uPlane;
 ${FIN}
 #ifdef CHART
 uniform sampler2D uLm; in vec2 vL;
 #else
-in vec3 vE;
+CI in vec3 vE;
 #ifdef NRM
-in vec4 vD;
+CI in vec4 vD;
 #endif
 #endif
 #ifdef EMI
-in vec3 vG;
+CI in vec3 vG;
 #endif
 #ifdef MAP
 uniform sampler2D map;
@@ -151,10 +162,16 @@ uniform sampler2D map;
 uniform sampler2D arm;
 #endif
 #ifdef NRM
-uniform sampler2D nrm; uniform float uNs; in vec4 vT;
+CI in vec4 vT;
+#ifndef NOTILE
+uniform sampler2D nrm; uniform float uNs;
+#endif
 #endif
 #ifdef SHADE
 uniform vec4 uTint;
+#endif
+#ifdef BK
+uniform sampler2D uBt; uniform float uBs, uSh, uBa; // складки и швы ткани: рельеф в rg, затенение в b; ворс на просвет
 #endif
 #ifdef TINT
 uniform vec3 uCol;
@@ -164,6 +181,10 @@ uniform sampler2D uRt; uniform mat4 uRm; uniform vec4 uRp; uniform float uRk; //
 #endif
 const float PI = 3.14159265;
 float lm(vec3 c) { return dot(c, vec3(.2126, .7152, .0722)); }
+#ifdef GRAIN
+float gh(vec2 p) { p = fract(p * vec2(.1031, .11369)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x * 7.13); }
+float gn(vec2 p) { vec2 i = floor(p), f = p - i; f = f * f * (3. - 2. * f); return mix(mix(gh(i), gh(i + vec2(1., 0.)), f.x), mix(gh(i + vec2(0., 1.)), gh(i + vec2(1., 1.)), f.x), f.y); }
+#endif
 void main() {
   vec3 alb = vC.rgb; float al = vC.a;
 #ifdef MAP
@@ -182,8 +203,20 @@ void main() {
 #ifdef ARM
   vec3 ar = texture(arm, vU).rgb; ro *= ar.g; ao = mix(1., ar.r, .8);
 #endif
+#ifdef BK
+  vec3 bk = texture(uBt, vU * uBs).rgb; ao *= mix(1., bk.b, uBa);
+#endif
 #ifdef NRM
-  { vec3 t = texture(nrm, vU).xyz * 2. - 1.; vec3 T = normalize(vT.xyz - Ng * dot(vT.xyz, Ng)), B = cross(Ng, T) * vT.w; N = normalize(T * t.x * uNs + B * t.y * uNs + Ng * t.z); }
+  {
+#ifdef NOTILE
+    vec3 t = vec3(0., 0., 1.);
+#else
+    vec3 t = texture(nrm, vU).xyz * 2. - 1.; t.xy *= uNs;
+#endif
+#ifdef BK
+    vec2 bn = bk.rg * 2. - 1.; t = vec3(t.xy / max(t.z, .3) + bn / max(sqrt(max(1. - dot(bn, bn), 0.)), .3), 1.);
+#endif
+    vec3 T = normalize(vT.xyz - Ng * dot(vT.xyz, Ng)), B = cross(Ng, T) * vT.w; N = normalize(T * t.x + B * t.y + Ng * t.z); }
 #endif
 #ifdef CHART
   vec3 E = texture(uLm, vL).rgb;
@@ -199,6 +232,9 @@ void main() {
 #endif
 #ifdef CEIL
   E = mix(lm(E) * uWn, E, .55) * 1.2; // глаз и камера телефона «отбеливают» белое полотно: рыжий отсвет пола на нём почти не виден
+#ifdef GRAIN
+  { vec2 g = vW.xz * 620.; float w = fwidth(g.x) + fwidth(g.y), k = clamp(1.6 - w * .55, 0., 1.); if (k > 0.) E *= 1. + (gn(g) * .6 + gn(g * .43 + 7.) * .4 - .5) * .085 * k; } // мелкая фактура матового полотна: видна вблизи, издали исчезает
+#endif
 #endif
   if (uAmb.g > 0.) E += uAmb * exp(-2. * lm(E) / uAmb.g); // вид снаружи: спинки мебели, повёрнутые к стене, не чёрные
   vec3 V = normalize(cameraPosition - vW);
@@ -224,6 +260,9 @@ void main() {
   if (uPk > 0.) { vec3 iR = 1. / (R + vec3(1e-5)), t = max((uB1 - vW) * iR, (uB0 - vW) * iR); float d = min(min(t.x, t.y), t.z); vec3 q = vW + R * max(d, 0.) - uPc; sp = textureLod(uProbe, q, uPk * sqrt(clamp(ro, 0., 1.)) * (1.7 - .7 * ro)).rgb; if (uDe > 0.) sp /= max(1. - sp, .02); }
 #endif
   vec3 c = alb * (1. - vM.y) * E * ao / PI + sp * Fr * oc * ao;
+#ifdef BK
+  c += mix(alb, vec3(lm(alb)), .15) * (pow(1. - nv, 3.) * uSh) * E * ao / PI;
+#endif
 #ifdef EMI
   c += vG;
 #endif
@@ -273,7 +312,7 @@ export class Real3D {
   }
   // ---------- материалы
   mat(key, def, uni = {}, o = {}) {
-    if (this.mats.has(key)) return this.mats.get(key); const D = {}; def.forEach(d => D[d] = 1);
+    if (this.mats.has(key)) return this.mats.get(key); const D = {}; def.forEach(d => D[d] = 1); if (this.L.hdr) D.CEN = 1;
     const m = S3(VS, FS, { ...this.U, ...uni }, { defines: D, ...o }); this.mats.set(key, m); return m;
   }
   flat(mt) { // вид из окна, ореолы, рамка
@@ -332,26 +371,31 @@ export class Real3D {
   bake1(units, dyn) {
     const by = new Map(); units.forEach(u => u.parts.forEach(Q => { const k = Q.k.replace(/\|S$/, ''); if (!by.has(k)) by.set(k, []); by.get(k).push([u, Q]); }));
     by.forEach((list, k) => {
-      let nv = 0, ni = 0; list.forEach(([, Q]) => { nv += Q.P.length / 3; ni += Q.I.length; }); const mt = list[0][1].mt, tex = !!mt.map, P = new Float32Array(nv * 3), N = new Float32Array(nv * 3), U = new Float32Array(nv * 2), C = new Float32Array(nv * 4), M = new Float32Array(nv * 2), G = tex ? null : new Float32Array(nv * 3), I = new Uint32Array(ni), src = [], hasN = !!mt.normalMap; let v0 = 0, i0 = 0, emi = false;
+      let nv = 0, ni = 0; list.forEach(([, Q]) => { nv += Q.P.length / 3; ni += Q.I.length; }); const mt = list[0][1].mt, tex = !!mt.map, P = new Float32Array(nv * 3), N = new Float32Array(nv * 3), U = new Float32Array(nv * 2), C = new Float32Array(nv * 4), M = new Float32Array(nv * 2), G = tex ? null : new Float32Array(nv * 3), I = new Uint32Array(ni), src = [], hasN = !!mt.normalMap || !!mt.userData.bk; let v0 = 0, i0 = 0, emi = false;
       list.forEach(([u, Q]) => {
         const n = Q.P.length / 3, m = u.root.matrixWorld, e = m.elements; _n.getNormalMatrix(m); const ne = _n.elements; for (let i = 0; i < n; i++) { const a = i * 3, b = (v0 + i) * 3; if (dyn) { for (let c = 0; c < 3; c++) { P[b + c] = Q.P[a + c]; N[b + c] = Q.N[a + c]; } } else { const x = Q.P[a], y = Q.P[a + 1], z = Q.P[a + 2], nx = Q.N[a], ny = Q.N[a + 1], nz = Q.N[a + 2]; P[b] = e[0] * x + e[4] * y + e[8] * z + e[12]; P[b + 1] = e[1] * x + e[5] * y + e[9] * z + e[13]; P[b + 2] = e[2] * x + e[6] * y + e[10] * z + e[14]; const X = ne[0] * nx + ne[3] * ny + ne[6] * nz, Y = ne[1] * nx + ne[4] * ny + ne[7] * nz, Z = ne[2] * nx + ne[5] * ny + ne[8] * nz, l = Math.hypot(X, Y, Z) || 1; N[b] = X / l; N[b + 1] = Y / l; N[b + 2] = Z / l; } }
         U.set(Q.U, v0 * 2); C.set(Q.C, v0 * 4); M.set(Q.M, v0 * 2); if (G) G.set(Q.G, v0 * 3); for (let i = 0; i < Q.I.length; i++) I[i0 + i] = Q.I[i] + v0; src.push({ u, Q, v0, n }); v0 += n; i0 += Q.I.length;
       });
       const g = new THREE.BufferGeometry(), f = (nm, a, s) => g.setAttribute(nm, new THREE.BufferAttribute(a, s)); f('position', P, 3); f('normal', N, 3); f('uv', U, 2); f('aC', C, 4); f('aM', M, 2); if (G) f('aG', G, 3); f('aE', new Float32Array(nv * 3), 3); g.setIndex(new THREE.BufferAttribute(nv < 65536 ? new Uint16Array(I) : I, 1));
       if (hasN) { f('tangent', tangents(P, N, U, I), 4); g.setAttribute('aD', new THREE.BufferAttribute(new Int8Array(nv * 4), 4, true)); }
-      const def = [], uni = {}; if (tex) { def.push('MAP'); uni.map = { value: mt.map }; } else def.push('EMI'); if (mt.roughnessMap) { def.push('ARM'); uni.arm = { value: mt.roughnessMap }; } if (hasN) { def.push('NRM'); uni.nrm = { value: mt.normalMap }; uni.uNs = { value: mt.normalScale.x }; } const kk = k.split('|'), thin = list[0][1].thin; if (kk[3]) def.push('ALPHA'); if (thin) def.push('THIN'); const tr = kk[4] === 'T' && !kk[3];
-      const mesh = new THREE.Mesh(g, this.mat(k, def, uni, { side: thin ? THREE.DoubleSide : THREE.FrontSide, ...(tr ? { transparent: true, depthWrite: false } : {}) })); mesh.frustumCulled = dyn; if (dyn) { mesh.matrixAutoUpdate = false; mesh.matrix.copy(units[0].root.matrixWorld); mesh.matrixWorldNeedsUpdate = true; }
+      const def = [], uni = {}; if (tex) { def.push('MAP'); uni.map = { value: mt.map }; } else def.push('EMI'); if (mt.roughnessMap) { def.push('ARM'); uni.arm = { value: mt.roughnessMap }; } if (hasN) { def.push('NRM'); if (mt.normalMap) { uni.nrm = { value: mt.normalMap }; uni.uNs = { value: mt.normalScale.x }; } else def.push('NOTILE'); } if (mt.userData.bk) { const b = mt.userData.bk; def.push('BK'); uni.uBt = { value: b.t }; uni.uBs = { value: b.s }; uni.uSh = { value: b.sh || 0 }; uni.uBa = { value: b.ao ?? 1 }; } const kk = k.split('|'), thin = list[0][1].thin; if (kk[3]) def.push('ALPHA'); if (thin) def.push('THIN'); const tr = kk[4] === 'T' && !kk[3];
+      const mesh = new THREE.Mesh(g, this.mat(k, def, uni, { side: thin ? THREE.DoubleSide : THREE.FrontSide, ...(tr ? { transparent: true, depthWrite: false } : {}) })); if (tex) mesh.material.uniforms.map.value = mt.map; mesh.frustumCulled = dyn; if (dyn) { mesh.matrixAutoUpdate = false; mesh.matrix.copy(units[0].root.matrixWorld); mesh.matrixWorldNeedsUpdate = true; }
       this.addBatch(mesh, { src, G0: G ? G.slice() : null, dyn: dyn ? units[0].root : null });
     });
   }
   chartMat(c) {
-    const m = c.mat; if (c.kind === 'ceil') { const s = c.look === 'SATIN' ? 1 : c.look === 'GLOSS' ? 2 : 0; return this.mat('ceil' + s, ['CHART', 'TINT', 'CEIL'].concat(s ? ['PLANAR'] : ['DULL']), { uCol: c.col, ...(s ? this.planarU('c') : {}) }); }
+    const m = c.mat; if (c.kind === 'ceil') { const s = c.look === 'SATIN' ? 1 : c.look === 'GLOSS' ? 2 : 0; return this.mat('ceil' + s, ['CHART', 'TINT', 'CEIL'].concat(s ? ['PLANAR'] : this.L.hdr ? ['DULL', 'GRAIN'] : ['DULL']), { uCol: c.col, ...(s ? this.planarU('c') : {}) }); }
     const uni = { uCol: c.col, map: { value: m.map || this.one }, nrm: { value: m.nrm || this.one }, arm: { value: m.arm || this.one }, uNs: { value: m.ns ?? 1 } }, def = ['CHART', 'TINT', 'MAP'], wall = c.kind === 'wall'; if (wall) def.push('DULL'); if (m.nrm && (!wall || this.L.hdr)) def.push('NRM'); if (m.arm && !wall) def.push('ARM'); if (m.tint) { def.push('SHADE'); uni.uTint = { value: m.tint }; }
     if (c.kind === 'floor' && this.L.refl) { def.push('PLANAR'); Object.assign(uni, this.planarU('f')); }
     return this.mat(c.kind + '|' + (m.key || '') + def.join(), def, uni);
   }
   planarU(k) { const p = this['pl_' + k] || (this['pl_' + k] = { uRt: { value: this.black }, uRm: { value: new THREE.Matrix4() }, uRp: { value: new THREE.Vector4(0, 1, 1000, 0) }, uRk: { value: 0 } }); return p; }
   setFloor(m) { const c = this.charts.find(x => x.kind === 'floor'); c.mat = m; c.rough = m.rough; c.rho = m.rho; c.size = m.size; const b = this.batches.find(x => x.chart === 'floor'); b.mesh.material = this.chartMat(c); const uv = b.mesh.geometry.attributes.uv, u0 = c.mesh.geometry.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, u0.getX(i) / c.size, u0.getY(i) / c.size); uv.needsUpdate = true; const M = b.mesh.geometry.attributes.aM; for (let i = 0; i < M.count; i++) M.setX(i, m.rough); M.needsUpdate = true; this.relight(true); }
+  // материал сменил цвет (плинтус вслед за полом): правим цвет вершин и отражённый свет, лучи не пересчитываем
+  recolor(mt) {
+    const c = mt.color, av = texAvg(mt.map), NC = this.D.NC;
+    this.batches.forEach(b => { if (!b.src) return; let hit = false; const C = b.mesh.geometry.attributes.aC, M = b.mesh.geometry.attributes.aM; b.src.forEach(({ u, Q, v0, n }) => { if (Q.mt !== mt) return; hit = true; for (let i = 0; i < n; i++) { C.setXYZ(v0 + i, c.r, c.g, c.b); M.setX(v0 + i, mt.roughness); Q.C[i * 4] = c.r; Q.C[i * 4 + 1] = c.g; Q.C[i * 4 + 2] = c.b; Q.M[i * 2] = mt.roughness; if (!Q.vp) continue; const j = Q.vp[i] * 3; [c.r * av[0], c.g * av[1], c.b * av[2]].forEach((x, k) => { u.pr[j + k] = x; this.rho[(NC + u.p0) * 3 + j + k] = clamp(x, 0, .88); }); } }); if (hit) { C.needsUpdate = M.needsUpdate = true; if (b.mesh.material.uniforms.map) b.mesh.material.uniforms.map.value = mt.map || this.one; } });
+  }
   setWall(rho) { this.charts.forEach(c => { if (c.kind === 'wall') c.rho = rho; }); this.relight(true); }
   move() { this.scene.updateMatrixWorld(true); this.batches.forEach(b => { if (b.dyn) { b.mesh.matrix.copy(b.dyn.matrixWorld); b.mesh.matrixWorldNeedsUpdate = true; } }); }
   // ---------- расчёт света
