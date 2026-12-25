@@ -389,7 +389,7 @@ export const FCOLORS = [0x7f8c96, 0xc8b8a0, 0x4a4d52, 0x3f6b5a, 0xb5674a, 0x3d5a
 export async function libThumbs(canvas, ids, cell = 240, cols = 4) {
   Q.tex = true; Q.models = true; Q.hi = true; Q.small = false; PEND.length = 0; // подробная мебель; складки ткани — карта bk (рельеф rg, затенение b)
   const NF = THREE.ShaderChunk.normal_fragment_maps.replace('texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;', 'texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0; mapN.z = sqrt( max( 1.0 - dot( mapN.xy, mapN.xy ), 0.05 ) );'), folds = o => o.traverse(m => { const b = m.isMesh && m.material.userData && m.material.userData.bk; if (!b) return; const t = b.t.clone(), mt = m.material = m.material.clone(); t.repeat.setScalar(b.s * mt.map.repeat.x); t.needsUpdate = true; mt.normalMap = t; mt.normalScale.set(1, 1); mt.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_maps>', NF).replace('#include <aomap_fragment>', 'float bkA = texture2D( normalMap, vNormalMapUv ).b; reflectedLight.indirectDiffuse *= bkA; reflectedLight.directDiffuse *= mix( 1.0, bkA, 0.6 );'); }; });
-  const rows = Math.ceil(ids.length / cols), r = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true }); r.setPixelRatio(1); r.setSize(cell * cols, cell * rows);
+  const rows = Math.ceil(ids.length / cols), r = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true }); noLoneMips(r.getContext()); r.setPixelRatio(1); r.setSize(cell * cols, cell * rows);
   r.outputColorSpace = THREE.SRGBColorSpace; r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.1; r.setScissorTest(true);
   const pm = new THREE.PMREMGenerator(r), env = pm.fromScene(new RoomEnvironment(), 0.04).texture;
   const sc = ids.map(id => { const it = { id: 'x', t: id, x: 0, y: 0, rot: 0 }, s = new THREE.Scene(), o = makeItem(it); s.background = new THREE.Color(0xf4f2ee); s.environment = env; s.environmentIntensity = 0.8; s.add(o); s.add(new THREE.HemisphereLight(0xffffff, 0xb9b0a3, 0.9)); const dl = new THREE.DirectionalLight(0xffffff, 2.0); dl.position.set(2.5, 4, 3.5); s.add(dl); return [s, o]; });
@@ -1262,8 +1262,16 @@ function walkFree(gap, shape, x, z) {
 }
 export const walk3D = { boxes: walkBoxes, gap: walkGap, move: walkMove, free: walkFree }; // для проверок
 window.open3D = open3D; window.close3D = close3D; window.photo3D = photo3D; window.walkOff3D = () => ctx && ctx.walkOff && ctx.walkOff(); window.level3D = () => ctx && ctx.level; window.died3D = died3D;
-// ---------- один видеоконтекст на все «день/ночь» (Android): собранные шейдеры остаются, видеокарта не собирает их заново.
-// На простых Adreno повторная сборка тех же шейдеров в новом контексте может уронить всё приложение; заодно и переключается быстрее.
+// ---------- драйвер Adreno 610 (планшет OPPO Pad Air) роняет всё приложение на glGenerateMipmap у картинки с единственным размером (1×1):
+// ищет следующий размер за концом своего списка и берёт оттуда чужие данные (3.62–3.65: заглушка отражений в real3d.js; 3.66 — найдено по отчёту
+// с планшета и коду драйвера). По правилам WebGL команда для такой картинки ничего не делает — видеокарте её не отдаём.
+export function noLoneMips(gl) {
+  if (gl.ptlkMips || !gl.texStorage2D) return; gl.ptlkMips = true; const lone = new WeakSet(), ts = gl.texStorage2D, gm = gl.generateMipmap;
+  const cur = t => t === gl.TEXTURE_2D ? gl.getParameter(gl.TEXTURE_BINDING_2D) : t === gl.TEXTURE_CUBE_MAP ? gl.getParameter(gl.TEXTURE_BINDING_CUBE_MAP) : null;
+  gl.texStorage2D = function (t, n, ...a) { const x = n === 1 && cur(t); if (x) lone.add(x); return ts.call(gl, t, n, ...a); };
+  gl.generateMipmap = function (t) { const x = cur(t); if (x && lone.has(x)) return; gm.call(gl, t); };
+}
+// ---------- один видеоконтекст на все «день/ночь» (Android): собранные шейдеры остаются, видеокарта не собирает их заново — переключается быстрее.
 let KEEP = null; // { r — отрисовщик, key — с какими настройками создан, hold — по одному материалу на шейдер, чтобы three не выбросил сборку }
 const REUSE = /Android/.test(typeof navigator !== 'undefined' ? navigator.userAgent : '');
 function dropRenderer(r) { r.dispose(); r.forceContextLoss(); r.domElement.width = r.domElement.height = 1; }
@@ -1296,6 +1304,7 @@ export async function open3D(host, room, prices, opts, onPick) {
   const W = host.clientWidth || 360, Hh = host.clientHeight || 360, dpr = Math.min(real ? RV.dpr : L.dpr, devicePixelRatio || 1, Math.sqrt((real ? RV.px : 3.6e6) / (W * Hh)));
   const gkey = [real, !real && !L.msaa, !!opts.still].join(), kept = takeRenderer(gkey), hold = kept ? kept.hold : new Map();
   const renderer = kept ? kept.r : new THREE.WebGLRenderer({ antialias: !real && !L.msaa, depth: !real, stencil: false, powerPreference: 'high-performance', preserveDrawingBuffer: !!opts.still }); renderer.setPixelRatio(dpr); renderer.setSize(W, Hh);
+  noLoneMips(renderer.getContext());
   if (real && weakGPU(renderer.getContext())) RV.plain = 1; // простой видеокарте — без редких приёмов в шейдерах (3.65)
   renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = opts.night ? 1.05 : 1.2;
   renderer.shadowMap.enabled = !real; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true;
