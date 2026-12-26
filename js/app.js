@@ -83,7 +83,7 @@ const dateTime = t => new Date(t).toLocaleString('ru-RU', { day: '2-digit', mont
 const CANV = new Map(); let cvN = 0;
 const roomCanvas = (room, cls) => { const id = 'rc' + (cvN++); CANV.set(id, room); return `<canvas id="${id}" class="${cls || ''}"></canvas>`; };
 function paintCanvases() { for (const [id, r] of CANV) { const c = document.getElementById(id); if (c) drawRoomPlan(c, r, PXC(), c.clientWidth < 200); } }
-let rzT; addEventListener('resize', () => { clearTimeout(rzT); rzT = setTimeout(() => { paintCanvases(); if (top_()?.t === 'plan') peRender(); if (top_()?.t === 'apt') aptDraw(); }, 150); });
+let rzT; addEventListener('resize', () => { clearTimeout(rzT); rzT = setTimeout(() => { paintCanvases(); if (top_()?.t === 'plan') peResize(); if (top_()?.t === 'apt') aptDraw(); }, 150); });
 
 function render() {
   applyTheme();

@@ -337,6 +337,9 @@ function peRender() {
   drawPlan(cv); peControls();
   const u = hd.querySelector('[data-pa=undo]'); if (u) { u.disabled = !PE.history.length; u.style.opacity = PE.history.length ? 1 : .35; }
 }
+// Размер окна меняется и от клавиатуры: перерисовываем только чертёж. Панель с полями не трогаем —
+// иначе поле ввода создаётся заново, теряет фокус, и клавиатура сразу закрывается (Android)
+function peResize() { const cv = document.getElementById('pcv'); if (PE && cv) drawPlan(cv); }
 function peBaseTf(w, h) { return PE.drawing ? drawTf(w, h, 34) : fitTf(PE.pts, w, h, 34); }
 function peTf(cv) { return PE.frozen || applyView(peBaseTf(cv.clientWidth, cv.clientHeight), PE.view); }
 function drawPlan(cv) {
@@ -650,6 +653,9 @@ function bindPlanGestures(cv) {
   const ptrs = new Map(); let g = null;
   const pos = ev => { const r = cv.getBoundingClientRect(); return { x: ev.clientX - r.left, y: ev.clientY - r.top }; };
   cv.addEventListener('pointerdown', ev => {
+    // вписали размер и, не нажав «Готово», тронули чертёж: число — той стене, для которой вписано; само касание только закрывает поле
+    const f = document.activeElement;
+    if (f && f.tagName === 'INPUT' && f.closest('#pctl')) { const n = PE.history.at(-1); f.blur(); if (PE.history.at(-1) !== n) return; }
     cv.setPointerCapture(ev.pointerId); ptrs.set(ev.pointerId, pos(ev));
     if (ptrs.size === 2) { // два пальца — масштаб и сдвиг
       if (g && g.kind !== 'tap') dragCancel(g);
